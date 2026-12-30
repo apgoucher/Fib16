@@ -1,0 +1,7 @@
+#!/bin/sh
+# Rebuild the Lean proof if needed and replay the full proof from scratch.
+set -eu
+cd "$(dirname "$0")"
+lake build
+lake env leanchecker --fresh -v Fib16
+echo 'Fresh kernel replay passed.'

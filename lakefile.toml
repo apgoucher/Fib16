@@ -1,0 +1,5 @@
+name = "fib16"
+defaultTargets = ["Fib16"]
+
+[[lean_lib]]
+name = "Fib16"

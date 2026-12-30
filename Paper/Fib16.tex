@@ -1,0 +1,3048 @@
+% Fib16
+% Build with latexmk -pdf Fib16.tex. All figures and references are inline.
+%
+% Sections 1-3   The program, the Fibonacci refill and the stack invariant
+% Sections 4-5   Projection and finite row actions
+% Sections 6-7   The first success and the proof of the time bounds
+% Appendices A-B Tape calculations
+% Appendices C-E Finite comparisons and the cut
+% Appendices F-H Mixed widths, the upper bound and growth
+% Appendix I     Correspondence with Lean and references
+%
+\documentclass[a4paper,11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{textcomp}
+\usepackage[textwidth=154mm,top=27mm,bottom=26mm,headheight=22pt,headsep=8mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{mathpazo}
+\usepackage{tgpagella}
+\usepackage[scale=.90]{tgheros}
+\usepackage[scale=.94]{tgcursor}
+\usepackage{microtype,booktabs,enumitem,xcolor,tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\usepackage{titlesec,fancyhdr,needspace}
+\usepackage[unicode,colorlinks,linktoc=all]{hyperref}
+\usepackage{bookmark}
+\bookmarksetup{open,openlevel=1,numbered}
+\usepackage[noabbrev,capitalise,nameinlink]{cleveref}
+\definecolor{Ink}{HTML}{152E46}
+\definecolor{Sea}{HTML}{006B68}
+\definecolor{Clay}{HTML}{A4431F}
+\definecolor{Pale}{HTML}{E6F3F1}
+\definecolor{Mist}{HTML}{EDF2F6}
+\definecolor{Rule}{HTML}{B9CBCF}
+\hypersetup{linkcolor=Sea,urlcolor=Sea,citecolor=Sea,
+  pdftitle={Fib16: A 16-state Turing machine between two Laver period thresholds},
+  pdfsubject={A finite, formally verified proof of the running time bounds for machine 227683},
+  pdflang=en}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\small\bfseries\color{Sea}Fib16}
+\fancyhead[R]{\sffamily\small\color{Ink}\nouppercase{\leftmark}}
+\fancyfoot[C]{\sffamily\small\color{Ink}\thepage}
+\renewcommand{\sectionmark}[1]{\markboth{#1}{}}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{Rule}\leaders\hrule height .5pt\hfill}}
+\titleformat{\section}{\sffamily\bfseries\Large\color{Ink}}{\color{Sea}\thesection}{.7em}{}
+\titleformat{\subsection}{\sffamily\bfseries\large\color{Ink}}{\color{Sea}\thesubsection}{.7em}{}
+\titleformat{\subsubsection}{\sffamily\bfseries\normalsize\color{Sea}}{\thesubsubsection}{.7em}{}
+\titlespacing*{\section}{0pt}{3ex plus 1ex minus .5ex}{1.3ex}
+\titlespacing*{\subsection}{0pt}{2.1ex plus .7ex minus .3ex}{.75ex}
+\setcounter{tocdepth}{2}
+\setcounter{secnumdepth}{2}
+\setlist{topsep=.45em,itemsep=.23em,parsep=0pt,leftmargin=*}
+\setlength{\parindent}{1.25em}
+\setlength{\emergencystretch}{1.5em}
+\setlength{\tabcolsep}{5pt}
+\linespread{1.055}
+\clubpenalty=5000
+\widowpenalty=5000
+\displaywidowpenalty=5000
+\allowdisplaybreaks[1]
+\raggedbottom
+\numberwithin{equation}{section}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\st}[1]{\text{\texttt{#1}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\BB}{\mathop{\mathrm{BB}}}
+\newcommand{\seed}{\operatorname{seed}}
+\begin{document}
+
+\thispagestyle{empty}
+\pdfbookmark[0]{Fib16}{title}
+\noindent{\sffamily\bfseries\color{Sea}\large FIB16\enspace\textbar\enspace MACHINE 227683}
+\par\medskip
+\noindent{\sffamily\bfseries\color{Ink}\fontsize{24}{27}\selectfont
+A 16-state Turing machine between\\two Laver period thresholds\par}
+\vspace{1.2em}
+\noindent
+Give a Turing machine a blank tape. How long can it run if it must
+eventually stop? One way to obtain a long run is to test a sequence
+of finite calculations until one of them gives a nonzero answer.
+For the machine in this paper, each test is easy to describe. The
+difficulty lies in showing that the first success comes so late.
+Write $\BB(16)$ for the longest halting time of any 16-state binary
+machine started on a blank tape.
+
+\smallskip
+\noindent
+We measure the delay using a partial function $q$. The classical
+Laver table of order $m$ has $2^m$ rows. Read across row one and
+count the entries in its repeating cycle. Define $q(b)$ to be the
+least positive order where that cycle has length at least $2^b$,
+if such an order exists. For example, $q(1),q(2),q(3),q(4)$ are
+$2,3,5,9$. We write $q^{\circ3}(b)=q(q(q(b)))$.
+
+\medskip
+\begingroup
+\setlength{\fboxsep}{11pt}
+\noindent\colorbox{Pale}{\begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}
+\textsf{\textbf{\color{Sea}Main theorem.}}
+Assume $q^{\circ3}(17)$ exists. Then $q^{\circ3}(16)$ exists, and
+machine 227683 started on a blank tape first halts after $T$ steps with
+\[
+  \color{Ink}\boldsymbol{q^{\circ3}(16)<T<q^{\circ3}(17).}
+\]
+In particular the binary Busy Beaver function satisfies
+$\BB(16)>q^{\circ3}(16)$ under the same assumption.
+\end{minipage}}
+\endgroup
+
+\medskip
+\noindent
+The program below starts in \st{A} on a two-way infinite tape of zeros.
+Each entry tells the machine what to write, which way to move, and
+which state to enter. Thus \st{1RJ} writes a one, moves one cell right
+and enters \st{J}. The dash ends the run after the write and move.
+We count this last transition.
+\begin{center}
+\renewcommand{\arraystretch}{1.13}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}*{4}{ccc}@{}}
+\toprule
+State&0&1&State&0&1&State&0&1&State&0&1\\
+\cmidrule(r){1-3}\cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(l){10-12}
+\st{A}&\st{1RJ}&\st{1RF}&\st{E}&\st{1RE}&\st{1LH}&\st{I}&\st{1LO}&\st{1LM}&\st{M}&\st{0RG}&\st{1LI}\\
+\st{B}&\st{1LE}&\st{1LK}&\st{F}&\st{0RD}&\st{1RA}&\st{J}&\st{1LI}&\st{0RA}&\st{N}&\st{1LN}&\st{0RM}\\
+\st{C}&\st{0LK}&\st{1LC}&\st{G}&\st{1RN}&\st{0LK}&\st{K}&\st{1LG}&\st{1LB}&\st{O}&\st{0LL}&\textcolor{Clay}{\st{0R-}}\\
+\st{D}&\st{1RL}&\st{1RF}&\st{H}&\st{0LE}&\st{0RF}&\st{L}&\st{0LP}&\st{0LC}&\st{P}&\st{0RB}&\st{0LL}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\noindent
+Beren's Rush16 \cite{rush} inspired the machine. Both programs store
+numbers in pairs of tape cells. Here the routine that copies numbers
+also generates runs of Fibonacci lengths. That coincidence lets
+sixteen states build and evaluate a different trial at every width.
+
+\smallskip
+\noindent
+The proof uses one finite table of order $q^{\circ3}(17)$. It makes
+no assumption about larger thresholds. The accompanying Lean proof
+checks the result from the individual transitions.
+
+\medskip
+\noindent
+\textsf{\textbf{\color{Sea}Reading guide.}}
+Sections~\ref{sec:tape}--\ref{sec:fold} follow the first trial by hand.
+Sections~\ref{sec:ordinary}--\ref{sec:actions} introduce the table arithmetic.
+Sections~\ref{sec:success}--\ref{sec:finish} locate the first success and
+bound the running time. A \hyperref[sec:guide]{guide to the appendices}
+on page~\pageref{sec:guide} points to the detailed calculations.
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{Reading a trial from the tape}\label{sec:tape}
+
+At step 399 there are six consecutive ones on the tape. The machine
+uses them to build its first trial. At step 1196 the following picture
+accounts for every marked cell. Group the bits into pairs and write
+$Y=11$ and $X=01$.
+
+\begin{center}
+\begin{tikzpicture}[x=.726cm,y=.65cm]
+\foreach \n in {0,...,19}{
+  \draw[Rule] (\n,0) rectangle +(1,1);
+}
+\foreach \n in {0,2,4,5,6,10,11,12}{
+  \fill[Mist] (\n+.025,.025) rectangle +(.95,.95);
+  \node[text=Ink] at (\n+.5,1.48) {$Y$};
+  \node[text=Ink,font=\ttfamily\small] at (\n+.5,.5) {11};
+}
+\foreach \n/\a in {1/2,3/3,7/6,8/6,9/6,13/9,14/9,15/9,16/9,17/9,18/9,19/9}{
+  \fill[Pale] (\n+.025,.025) rectangle +(.95,.95);
+  \node[text=Sea] at (\n+.5,1.48) {$X$};
+  \node[text=Sea,font=\ttfamily\small] at (\n+.5,.5) {01};
+  \node[text=Clay] at (\n+.5,-.52) {$\a$};
+}
+\draw[Clay,thick,-{Stealth[length=4pt]}] (19.5,-1.91) -- (19.5,-1);
+\node[anchor=east,text=Clay,font=\sffamily\footnotesize] at (19.2,-1.64) {top of stack};
+\draw[Sea,thick,-{Stealth[length=4pt]}] (13,-1.65) -- (.5,-1.65);
+\node[fill=white,font=\sffamily\footnotesize,text=Sea] at (6.7,-1.65) {evaluation order};
+\end{tikzpicture}
+\end{center}
+
+\noindent
+Each $X$ stores a \emph{label}. Start counting at one on the left,
+increment the count at every $Y$, and record it at each $X$.
+The three consecutive $X$'s in the middle all store $6$, because
+five $Y$'s precede each of them. The \emph{width} $W$ is two more
+than the number of $Y$'s. Here $W=10$. The rightmost label is the
+top of the stack.
+
+\subsection{One rule for the whole evaluation}
+
+Read the two rightmost labels in tape order, say $a,b$ with $a\le b$.
+Replace them by $a$ copies of $b+1$. If $b+1=W$, discard the two
+labels instead. Writing powers for repeated labels, the first few
+steps are
+\[
+\begin{array}{r@{\quad}l@{\quad}l}
+ &2\;3\;6^3\;9^7 & \text{initial labels}\\
+ \longrightarrow &2\;3\;6^3\;9^5 &\text{discard two nines}\\
+ \longrightarrow &2\;3\;6^3\;9^3 &\\
+ \longrightarrow &2\;3\;6^3\;9 &\\
+ \longrightarrow &2\;3\;6^2 &\text{discard a six and a nine}\\
+ \longrightarrow &2\;3\;7^6 &\text{make six sevens.}
+\end{array}
+\]
+Two labels can produce many more, so the end of a trial is not
+immediate. We will prove that one of two things must happen.
+\begin{itemize}
+\item \textbf{No labels remain.} The tape still holds $W-2$ copies
+of $Y$. The machine uses these marks to build a new trial at width $2W$.
+\item \textbf{One label remains.} The machine detects that there
+is no second $X$ and halts. We call this a successful trial.
+\end{itemize}
+The first trial ends with no labels. The successive widths are
+$10,20,40,80,\ldots$, so the trial number $k$ starts at one and its
+width is $W_k=5\cdot 2^k$.
+
+\subsection*{One reduction takes many steps}
+
+Each arrow stands for many machine transitions. Even to discard
+two nines, the head has to find two $X$'s, copy a label and sweep
+back across the tape. One can check the first trial directly from
+the program. It takes 45 reductions, and the stack grows as large
+as 19 labels. At step $28\,551$ the head has returned to the blank
+just before the 16 surviving ones. The next refill uses those marks.
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{Where the Fibonacci numbers enter}\label{sec:seed}
+
+Here are four successive trial words, in physical order. Each line
+begins with the same two labels. The spaces separate runs of tiles.
+\[
+\begin{array}{r@{\qquad}l}
+W&\text{Word after the final trim}\\
+\midrule
+10  & YX\;YX\quad Y^3 X^3\quad Y^3 X^{\color{Clay}7}\\
+20  & YX\;YX\quad Y^3 X^3\quad Y^3 X^6\quad Y^6 X^{\color{Clay}10}\quad Y^4\\
+40  & YX\;YX\quad Y^3 X^3\quad Y^3 X^6\quad Y^6 X^9\quad Y^9 X^{15}\quad Y^{15} X^{\color{Clay}25}\\
+80  & YX\;YX\quad Y^3 X^3\quad Y^3 X^6\quad Y^6 X^9\quad Y^9 X^{15}\quad Y^{15} X^{24}
+       \quad Y^{24} X^{\color{Clay}40}\quad Y^{16}
+\end{array}
+\]
+After $YX\,YX$ the regular blocks are $Y^3X^3,Y^3X^6,Y^6X^9,
+Y^9X^{15},\ldots$. The exponents are consecutive pairs from the sequence
+$3,3,6,9,15,24,\ldots$ obtained by adding the two previous terms.
+Use as many full blocks as the budget of $W-2$ copies of $Y$ permits.
+Add one extra $X$ to the last block, then use up the remaining $Y$'s.
+The highlighted exponents include this extra $X$.
+
+\subsection{The same rule in numbers}
+
+For the rest of the proof it is convenient to keep the \emph{top first}.
+Thus the first stack is $9^7\,6^3\,[3,2]$. Juxtaposition concatenates
+lists, so its first entry is the first one processed. We write $\seed(W)$
+for the initial stack. To build it, start with $[3,2]$ and $(a,b)=(3,6)$.
+\begin{enumerate}
+\item While $b<W$, put $a$ copies of $b$ at the front of the list
+and replace $(a,b)$ by $(b,a+b)$.
+\item If the new $b$ has gone past $W$, put one more copy of the
+last label, now $a$, at the front.
+\end{enumerate}
+Every $b$ is divisible by three, so equality $b=W_k$ never occurs.
+For $W=20$, for instance, the pairs $(3,6),(6,9),(9,15)$ supply
+$6^3,9^6,15^9$. The next pair is $(15,24)$, so one extra $15$
+makes the stack $15^{10}\,9^6\,6^3\,[3,2]$.
+
+\subsection{How sixteen states suffice}
+
+The machine first turns the marks of an empty stack into packets
+$0011$. When a copy pass encounters a packet, the two zeros stop
+the scan. The remaining $11$ becomes another $Y$. This lets the
+machine copy one label while building the space needed for its
+successor. The lengths of runs on the tape remember $a$ and $b$.
+There is no separate counter for the Fibonacci sequence.
+
+There is a small detail about timing. At the end of a refill the
+word has one extra $Y$ on the right. At step 1193, for example,
+the state is \st{P} on the last bit of this tile. The next three
+steps read a one in states \st{P}, \st{L} and \st{C} in turn. They
+erase the tile and leave the head on the zero of the last $X$ in
+the picture on page two.
+
+The next section uses only three facts about the transitions. The
+machine builds $\seed(W)$, it implements the pair rule, and it halts
+on any singleton. Appendices~\ref{app:tape} and~\ref{app:refill} prove these facts and
+give bounds on the cost of each operation.
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{Evaluating a stack without simulating it}\label{sec:fold}
+
+At width ten, a single move took us from four labels to eight.
+How can we be sure the machine ever finishes? And if it does, how
+can we tell whether it leaves one label or none? We use two different
+numbers attached to a stack. One decreases at every move. The other
+stays exactly the same.
+
+\subsection{A decreasing weight}
+
+A valid stack is a nonincreasing list of labels between $2$ and $W-1$.
+Write $[b,a]u$ for a pair at the top followed by the rest $u$. Our rule
+takes the form
+\begin{equation}\label{eq:reduce}
+ [b,a]u\ \longrightarrow\
+ \begin{cases}
+    [b+1]^a u & b<W-1,\\
+    u & b=W-1.
+ \end{cases}
+\end{equation}
+It preserves validity. Give a label $x$ weight $W^{W-1-x}$, and add
+these weights to form $\Phi$. Deletion lowers $\Phi$. In an expansion
+the new labels together weigh
+\[
+ aW^{W-2-b}<W^{W-1-b},
+\]
+less than the old label $b$ alone. This positive-integer accounting
+proves that every trial reaches at most one label. It also bounds the
+length of \emph{every} intermediate stack, since each label weighs
+at least one.
+
+For example, at width ten each six has weight $10^3$ and each
+seven has weight $10^2$. Replacing two sixes by six sevens
+increases the length by four but drops the weight from $2000$ to
+$600$ for that part of the stack.
+
+\subsection{An invariant from a multiplication table}
+
+Suppose we want to read a stack from the top, remembering only one
+number $x$. Write $x\star b$ for its new value on reading label $b$.
+Starting from zero should return the first label unchanged. To respect
+\eqref{eq:reduce}, starting at zero and reading $b,a$ must give the same result as reading
+$b+1$ exactly $a$ times. That requirement suggests the recurrence
+\begin{equation}\label{eq:raw}
+ \begin{aligned}
+   0\star y&=y\bmod W, & x\star 0&=0,\\
+   x\star(y+1)&=(x\star y)\star(x+1)
+       &&(0\le x<W,\ y\ge0).
+ \end{aligned}
+\end{equation}
+Here $x$ is a row number. The column $y$ can be any natural number.
+
+Construct row zero first, then rows $W-1,W-2,\ldots,1$. To make row
+$x>0$, begin at zero and repeatedly look up column $x+1$ in the row
+named by the last value. The first result is $(x+1)\bmod W$.
+By descending induction every later result either exceeds the previous
+nonzero value or is zero. Indeed, the row being consulted is then
+strictly above $x$ in numerical value and already known. Thus each
+row returns to zero and repeats. Its period is the first positive
+column at which it vanishes. In particular row $W-1$ is all zeros.
+
+\clearpage
+\subsection{The first trial, computed two ways}
+
+At width ten, a few rows suffice. Here is one cycle of each, beginning
+at column zero. For example, to read column six of row six, take
+the entry at $6\bmod4=2$ in the cycle $0,7,8,9$. The answer is eight.
+\[
+\begin{array}{r@{\quad}l@{\qquad\qquad}r@{\quad}l}
+\toprule
+x&\text{Cycle of row }x & x &\text{Cycle of row }x\\
+\midrule
+0&0,1,2,3,4,5,6,7,8,9 &8&0,9\\
+6&0,7,8,9              &9&0\\
+\bottomrule
+\end{array}
+\]
+Write $F^\star_W(x,u)$ for the result of starting at $x$ and reading
+the list $u$ in order, replacing the current number $z$ by $z\star b$
+at each label $b$. This is a left fold. Here is the entire first trial.
+\[
+\begin{array}{r@{\quad}c|*{7}{c}|ccc|cc}
+\text{Label} & &9&9&9&9&9&9&9&6&6&6&3&2\\
+\text{Value} &0&9&0&9&0&9&0&9&0&6&8&9&\color{Sea}\mathbf{0}
+\end{array}
+\]
+The final zero predicts a retry. To justify this shortcut at every
+width, induction on $a$ in \eqref{eq:raw} gives
+\[
+  F^\star_W(0,[b+1]^a)=b\star a=F^\star_W(0,[b,a]).
+\]
+For $b=W-1$ the right side is zero, as required by deletion.
+Reading the same tail $u$ on both sides preserves equality. Since
+the empty stack gives zero and a singleton gives its label, the
+machine halts in a trial exactly when $F^\star_W(0,\seed(W))\ne0$.
+
+\subsection{Counting actual transitions}\label{sec:cost}
+
+At each continuing pass of the refill, its current list $u$ has
+$|u|+4=b$ and all labels at most $a$. These facts hold initially
+and are preserved when the next pair is $(b,a+b)$. Even the final
+pass adds at most $a+1$ entries. Hence the seed is valid and has
+length at most $2W$. Its weight is at most $2W\cdot W^{W-3}\le W^W$.
+
+Count each reduction or detection from the checkpoint with the
+extra $Y$, including the cost of trimming it.
+By \cref{tape:pair} a reduction with tail $u$ costs at most
+$50W(W+|u|)$ transitions. There are at most $W^W$ reductions and
+$|u|\le W^W$ throughout. For $W\ge3$ the total evaluation cost is
+\[
+  50W(W+W^W)W^W \le W^{2W+6}\le W^{5W}=:M(W).
+\]
+By \cref{refill:bound}, reaching a new seed takes at least one and
+at most $1000W^3\le M(W)$ steps at the target width $W\ge10$,
+including the initial startup in the first trial. The final singleton
+takes exactly $2W+6$ more steps by \cref{tape:singleton}.
+
+\begin{proposition}[Cost up to the first success]\label[proposition]{prop:runtime}
+If $k_*$ is the first successful trial and $W=5\cdot2^{k_*}$, the
+first halt time satisfies
+\[
+  k_*\le T\le(2k_*+1)M(W)\le(5W)^{5W}.
+\]
+\end{proposition}
+\begin{proof}
+Each launch contributes at least one step. Bound all launches and
+evaluations by $M(W)$ at the final width and allow one more such
+bound for detection. All earlier paths end in live configurations,
+so no halt has been skipped. Finally $2k_*+1\le5W\le5^{5W}$.
+\end{proof}
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{From the actual width to a power of two}\label{sec:ordinary}
+
+A trial has width $5\cdot2^k$. The definition of $q$ involves widths
+$2^m$. The connection is remarkably simple. We can perform the
+calculation at the actual width and keep only the lowest $k$ bits,
+or keep those bits after \emph{each} multiplication. Both methods
+give the same answer. This will allow us to use the well-behaved
+tables at powers of two.
+
+\subsection{Building the ordinary tables}
+
+Call a width $N$ \emph{regular} if $x\star N=0$ in every row.
+Then columns can be read modulo $N$, since reaching zero restarts
+the row. We write $*_m$ for the product at width $N=2^m$, with
+both arguments reduced modulo $N$. We first justify this convention.
+
+\begin{lemma}[Projection]\label[lemma]{lem:projection}
+If $N$ is regular and divides $W$, the product at width $W$,
+reduced modulo $N$, is the product of the residues at width $N$.
+\end{lemma}
+\begin{proof}
+Write $\star_N$ for the smaller product. The claim holds for row zero
+because $N\mid W$. Descend through the positive rows $x$ and induct
+on the column $y$. Column zero is immediate. If $z=x\star y$, then
+$z=0$ or $z>x$, so its entire row is already understood. Hence
+\[
+ (x\star(y+1))\bmod N
+   =(z\bmod N)\star_N((x+1)\bmod N).
+\]
+By the column induction $z\bmod N$ is the smaller row's current value.
+The right side advances that row once by \eqref{eq:raw}. This works
+even when $x\bmod N=N-1$, since $N$ is regular.
+\end{proof}
+
+\begin{lemma}\label[lemma]{lem:regular}
+All powers of two are regular. At each doubling of the width the
+period of a given row stays the same or doubles.
+\end{lemma}
+\begin{proof}
+Width one is clear. Suppose width $N$ is regular. For $0\le x<2N$
+let $p$ be the period of row $x\bmod N$ at width $N$.
+Thus $p\mid N$. By projection, the
+first positive zero at width $2N$ must be a multiple of $p$.
+At columns $p$ and $2p$ the only possible values are $0,N$. If
+the first is $N$, there is no zero before the second, and the
+strictly increasing nonzero part of the row cannot visit $N$ twice.
+So its period is $p$ or $2p$. Both divide $2N$.
+\end{proof}
+
+In particular all the ordinary periods are powers of two. The ordinary
+table $A_m$ is the classical Laver table, in the convention with
+indices $0,\ldots,2^m-1$. We have $x*_m1=(x+1)\bmod2^m$.
+For later use, write $F_m(x,u)$ for the left fold in $A_m$ with
+initial value $x$. Applying \cref{lem:projection} at each label gives
+\begin{equation}\label{eq:project}
+ F^\star_W(0,u)\bmod 2^k=F_k(0,u)
+       \qquad\text{whenever }2^k\mid W .
+\end{equation}
+
+\subsection*{What information does projection lose?}
+
+Look back at the last four labels of the first trial. Here are the
+last few values of the calculation at width 10 and of its projection
+to width two. The same labels are used in both rows.
+\[
+\begin{array}{r@{\quad}r@{\quad}rrrr}
+\toprule
+ & \text{Start here} & \multicolumn{4}{c}{\text{Next label}}\\
+ & &6&6&3&2\\
+\midrule
+ W=10 &0&6&8&9&0\\
+ W=2  &0&0&0&1&0\\
+\bottomrule
+\end{array}
+\]
+The projected one certifies that the value above it is nonzero.
+The projected zeros are ambiguous. One of them hides an eight, while
+the last really does represent zero. Resolving this ambiguity for
+the final value of every early trial will be essential.
+
+\clearpage
+\subsection{What extra structure have we gained?}
+
+In an ordinary table the product is left self-distributive. Omitting
+the order, we have
+\begin{equation}\label{eq:ld}
+ a*(b*c)=(a*b)*(a*c).
+\end{equation}
+Descend on $a$, then on $b$, treating row zero first in each
+induction. The zero cases follow from regularity. For positive $a,b$
+induct on $c$ from zero. Write $u=b*c$ and $v=a*b$. Then
+\[
+\begin{aligned}
+ a*(b*(c+1)) &= a*(u*(b+1))\\
+              &= (a*u)*(a*(b+1))\\
+              &= (v*(a*c))*(v*(a+1))\\
+              &= v*((a*c)*(a+1))=v*(a*(c+1)).
+\end{aligned}
+\]
+The second line uses the row induction for $u=0$ or $u>b$, the
+third uses the induction on $c$ and the recurrence, and the fourth
+uses the outer induction for $v=0$ or $v>a$. This proves
+\eqref{eq:ld}. We never apply this law to the mixed width $5\cdot2^k$.
+
+\subsection{When does a period grow?}\label{sec:period}
+
+Write $p_m(a)$ for the period of row $a$ in $A_m$. For row one the
+first few values are
+\[
+\begin{array}{c@{\qquad}rrrrrrrrr}
+\toprule
+ m&1&2&3&4&5&6&7&8&9\\
+ p_m(1)&1&2&4&4&8&8&8&8&16\\
+\bottomrule
+\end{array}
+\]
+Thus $q(3)=5$, the first order where the period reaches eight.
+To test whether $p_m(1)\ge 2^{t+1}$, we need only look at column
+$2^t$. A row vanishes exactly at multiples of its period, and the
+period is a power of two. Therefore
+\[
+ p_m(1)\ge2^{t+1}\quad\Longleftrightarrow\quad 1*_m2^t\ne0.
+\]
+Column four of row one is zero at order four and $16$ at order five.
+At every higher order its lowest nonzero bit stays in position four.
+
+% ------------------------------------------------------------------------
+\section{One finite table for all three iterates}\label{sec:actions}
+
+Fix an ambient order $s$. For an integer $x$ write $v(x)$ for the
+largest $r\le s$ such that $2^r\mid x$, so $v(0)=s$. The \emph{action}
+of row $a$ on an index $t$ is
+\[
+ a[t]=v(a*2^t),\qquad *=*_s .
+\]
+It records the largest order up to $s$ at which column $2^t$ in
+that row still looks like zero. We call the value $s$ the \emph{cap}.
+A reading below $s$ is \emph{visible}. Projecting to order $m\le s$
+simply clips the reading to $\min(m,a[t])$.
+
+\subsection{How to calculate with actions}
+
+Write $J_i$ for row $i$, $j=J_1$, and use ordinary numerals in
+expressions like $7[2]$. Two rules will recur throughout the proof.
+\begin{equation}\label{eq:actions}
+ \boxed{\quad v(a*b)=a[v(b)],\qquad (a*b)[a[t]]=a[b[t]].\quad}
+\end{equation}
+At every order $m\le s$, the period $p_m(a)$ divides $2^s$,
+so it divides $b$ exactly when it divides $2^{v(b)}$. The two
+columns thus vanish at the same orders, proving the first rule.
+For the second, called \emph{intertwining}, take valuations in
+$(a*b)*(a*2^t)=a*(b*2^t)$. In particular $(a+1)[a[t]]=a[j[t]]$.
+
+\subsection{When an action reaches the cap}
+
+At order four, $1[2]=4$ tells us only that $1*_4 4=0$. At order five,
+the same reading identifies the lowest nonzero bit of $1*_5 4$.
+The following rules cover both cases.
+\begin{itemize}
+\item For $t\le s$, $a[t]\ge t$ because column $2^t$ is zero at
+order $t$. Actions are nondecreasing, since a period dividing $2^t$
+also divides $2^{t+1}$.
+\item If $a[t]=r<s$, then $a[t+1]\ge r+1$. Indeed, in passing from
+order $r$ to $r+1$ the period at most doubles. Thus a row increases
+strictly until it reaches $s$ and stays there.
+\item A row fixes every $t<v(a)$. At order $t+1$ the row is zero
+and hence acts as the identity on columns. If $t=v(a)<s$, row $a$
+reduces to $2^t$ at order $t+1$. Its period is strictly less than
+$2^{t+1}$, by strict growth of its nonzero entries. So the period
+divides $2^t$, giving $a[t]>t$.
+\end{itemize}
+Write $x\prec y$ for $x\le y$ with strict inequality if $y<s$.
+
+\subsection{Recovering the thresholds}
+
+The period test gives $q(t+1)=1+j[t]$ whenever $j[t]<s$.
+Conversely, if $q(t+1)\le s$ exists, the test makes this reading
+visible. Since $p_m(1)\le2^m$, we have $b\le q(b)$ whenever defined.
+Now take $s=q^{\circ3}(17)$. All three successive thresholds are at
+most $s$, and the added one at each step cancels the shift at the next.
+Writing $j^i[t]$ for $i$ iterations of the action, we obtain
+\begin{equation}\label{eq:iterates}
+ s=1+j^3[16],\qquad q^{\circ3}(16)=1+j^3[15].
+\end{equation}
+For the second equality, strict increase places each reading starting
+from 15 below the corresponding visible one starting from 16. This
+also proves the existence of all three lower thresholds.
+
+\subsection{A few rules for comparing rows}\label{sec:laws}
+
+The next two rules let us replace a large unknown value by a small
+one when they agree in enough low bits. Write $x\equiv_t y$ for
+$x\equiv y\pmod{2^t}$ with $t\le s$. Projection preserves such
+agreement under multiplication. More precisely,
+\[
+ x\equiv_t y\ \Longrightarrow\
+ a*x\equiv_{a[t]}a*y,\qquad
+ x\equiv_t y,\ x[u]<t\ \Longrightarrow\ x[u]=y[u].
+\]
+For the first assertion, at order $a[t]$ the period of row $a$
+divides $2^t$. For the second, the lowest nonzero bit is already
+visible at order $t$. The strict inequality matters.
+
+Following Dougherty and Jech \cite{djech}, define row composition by
+$(a\circ b)*c=a*(b*c)$. To see that this row exists, take
+$a\circ b=a*(b+1)-1$ modulo $2^s$. Induct on $c$ using
+\eqref{eq:raw} and \eqref{eq:ld}. At a successor the new entry is
+$(a*(b*c))*(a*(b+1))=a*((b*c)*(b+1))$.
+Column one determines the row uniquely. Thus composition is
+associative, $(a\circ b)[t]=a[b[t]]$, and
+\[
+ (a*b)\circ a=a\circ b,\qquad
+ a*(b\circ c)=(a*b)\circ(a*c).
+\]
+The first identity follows by left distributivity. For the second,
+replace $(b,c)$ by $(b*c,b)$. This leaves both sides unchanged by
+the first identity and left distributivity. The first coordinate
+strictly increases until it becomes zero, when the identity is immediate.
+Finally $x\equiv_t y$ gives $a\circ x\equiv_{a[t]}a\circ y$
+and $x\circ a\equiv_t y\circ a$ by the formula for composition.
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{Locating the first success}\label{sec:success}
+
+We now have a numerical test for a successful trial. Its input,
+however, keeps changing. The stack has 12 labels at width 10 and 429
+at width 320. How can a single calculation tell us anything about
+all the trials that follow?
+
+\subsection{A cut that works at many widths}
+
+Read the stack from the top. Every new Fibonacci block goes at
+the front, leaving a familiar string at the back. For $k\ge7$ we
+have $W_k>102$, so the stack ends in
+\[
+  \ldots\;102\;63^{39}\;39^{24}\;24^{15}\;15^9\;9^6\;6^3\;[3,2].
+\]
+The useful place to divide this list lies inside the run of nine
+copies of $15$. We show the division below, with one box per label.
+\begin{center}
+\begin{tikzpicture}[x=.605cm,y=.65cm]
+\foreach \i in {0,...,3}{
+  \fill[Mist] (\i,0) rectangle +(.94,1);
+  \node[Ink] at (\i+.47,.5) {\small $15$};
+}
+\foreach \i/\a in {4/15,5/15,6/15,7/15,8/15,9/9,10/9,11/9,12/9,13/9,14/9,15/6,16/6,17/6,18/3,19/2}{
+  \fill[Pale] (\i,0) rectangle +(.94,1);
+  \node[Sea] at (\i+.47,.5) {\small $\a$};
+}
+\node[anchor=east,Ink] at (0,.5) {$\ldots\,24^{15}$};
+\draw[Clay,thick] (3.97,-.17)--(3.97,1.18);
+\node[Clay,anchor=south,font=\sffamily\footnotesize] at (3.97,1.18) {cut};
+\draw[decorate,decoration={brace,mirror,amplitude=4pt},Sea] (4,-.18)--(19.94,-.18);
+\node[Sea,font=\sffamily\footnotesize] at (12,-.93) {fixed word in evaluation order};
+\end{tikzpicture}
+\end{center}
+
+\noindent
+Call the last sixteen labels $P=15^5\,9^6\,6^3\,[3,2]$. Our first
+goal is to show that the running value at the cut is zero modulo
+$2^k$. If so, the projected calculation can start afresh at $P$.
+
+To say how long this works, put $K=j[4]$ and $R_i=i[K]$. In words,
+we look at the first nonzero bit of $1*16$ and then apply several
+different rows to that same index. \Cref{adj:chain} places two
+of the resulting numbers between the iterates in \eqref{eq:iterates}.
+\begin{equation}\label{eq:space}
+  j^3[15]<R_{14}\le R_{15}<j^3[16]<s.
+\end{equation}
+In particular we have two useful stopping points. We will rule out
+success up to $R_{14}$ and guarantee a success by $R_{15}$.
+
+Here is the key observation of \cref{cut:reset}. Whatever the
+incoming value just before the displayed $102$, the labels starting
+there and ending with the thirteenth $24$ make its lowest six bits
+zero. The last two copies of $24$ and the first four copies of $15$
+then increase the number of vanishing bits to at least $R_{15}$.
+Combining this with projection gives
+\begin{equation}\label{eq:cut}
+ F^\star_{W_k}(0,\seed(W_k))\bmod 2^k
+     = F_s(0,P)\bmod 2^k
+      \qquad (7\le k\le R_{15}).
+\end{equation}
+This works even if we stop partway through $P$. We will need
+that freedom to rule out an early halt.
+
+\subsection*{The first time we use the cut}
+
+Take $k=7$. There are 696 labels at width 640. We can skip the first
+680 and start from zero in the table of width 128. Here is the
+running value after each of the remaining labels.
+\[
+\begin{array}{r@{\quad}*{5}{c}|*{6}{c}|ccc|cc}
+\text{Label} &15&15&15&15&15&9&9&9&9&9&9&6&6&6&3&2\\
+\text{Value} &15&112&127&0&15&16&25&26&27&28&93&96&102&120&123&0
+\end{array}
+\]
+The final zero leaves the trial undecided. Keep the value $102$
+after the second six in mind.
+
+\clearpage
+\subsection{A trial that must succeed if reached}
+
+Let $\theta=v(F_s(0,P))$. In binary, the answer ends with $\theta$
+zeros, unless it vanishes altogether and $\theta=s$. Suppose we can
+show $7\le\theta+1\le R_{15}$. Then at trial $\theta+1$ the projection in
+\eqref{eq:cut} will reveal a one just above those zeros. A number
+that is nonzero after projection was certainly nonzero to begin with.
+
+To locate this bit, follow the sixteen labels from left to right.
+Give names to the intermediate rows as follows.
+\begin{center}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Labels just read & Running value in $A_s$\\
+\midrule
+Five copies of $15$ & $Z=14*5$ by the row recurrence\\
+Six copies of $9$ & $X_1=Z*9,\quad X_{i+1}=X_i*9\ (1\le i<6)$\\
+ & $U=X_1,\quad V=X_5,\quad Q=X_6$\\
+Three copies of $6$ & $G=Q*6,\quad B=G*6,\quad C=B*6$\\
+$3$ and $2$ & $(C*3)*2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent
+The most important change happens during the six nines.
+\Cref{grid:sixes} gives two very different readings for $Q$.
+\[
+ Q[1]=5,\qquad Q[2]>R_{14}.
+\]
+The first can be seen in a table of width 128. The second requires
+a comparison of rows in the ambient table. Intertwining now gives
+\[
+ v(G)=Q[1]=5,\qquad G[5]=G[Q[1]]=Q[6[1]]=Q[3]>R_{14}.
+\]
+Here $6[1]=3$. Since $G$ fixes 1 and 3, the next six gives
+$B[1]=G[3]=3$ and $B[3]=G[6[3]]$. Hence $v(C)=B[1]=3$, so $C$
+fixes 1. Put $\sigma=6[3]=5[2]$. Using $3[1]=3$ we obtain
+\[
+ \theta=(C*3)[1]=C[3]=C[B[1]]=B[3]=G[\sigma].
+\]
+The small readings used here are derived in \cref{app:grid}.
+In particular $\sigma\ge5$, so $\theta\ge G[5]>R_{14}$.
+
+For an upper bound put $\mu=7[2]$ and $r=15[\mu]$.
+\Cref{upper:bound} bounds $G[\sigma]$ by $G[R_8]$, then works
+backwards through the first six and all six nines. At the common
+index $R_8$ each step gives an upper bound in the preceding row.
+The result is
+\begin{equation}\label{eq:theta}
+  \boxed{R_{14}<\theta\le r<R_{15}.}
+\end{equation}
+Thus $k=\theta+1$ lies in the range of \eqref{eq:cut}, and the
+projected answer there is exactly $2^\theta$. The machine must halt
+by the end of this trial. It remains to prove that it runs long enough.
+
+\clearpage
+\subsection{Why an earlier zero is harder to certify}
+
+Suppose $7\le k\le R_{14}$. The answer in the ordinary table is zero
+because $k\le\theta$. But the actual width is $5D$, where $D=2^k$.
+Every one of the following answers looks like zero after projection.
+\[
+  \underbrace{0}_{\text{retry}}\qquad
+  \underbrace{D,\quad 2D,\quad 3D,\quad 4D}_{\text{halt}}
+\]
+To tell them apart, go back three labels in the calculation.
+We will find that all five possibilities \emph{at that point} have
+exactly the same fate.
+
+After the first six the projected value is $g=G\bmod D$ by the cut.
+The row has valuation five and its action on five has reached the cap
+$k$, since $G[5]>R_{14}$. This means $32\mid g$ and $g*_k32=0$.
+As shown at the start of \cref{app:mixed}, the row counts upwards
+by ones until this zero. Thus $g=D-32$, and the second six gives
+$g*_k6=D-26$. The actual value $h$ at that point is therefore
+$iD-26$ for some $i\in\{1,2,3,4,5\}$.
+
+Each possibility lies just 26 places from a block boundary. That
+distance is independent of the size of the table. \Cref{mixed:short}
+uses this observation to compute the last three products in a small
+window around each boundary. All five paths agree from the next
+step onwards.
+\[
+ iD-26\ \xrightarrow{\ \star\,6\ }\ 5D-8\
+      \xrightarrow{\ \star\,3\ }\ 5D-5\
+      \xrightarrow{\ \star\,2\ }\ \boxed{0}
+\]
+So the machine always retries throughout this range.
+
+For example, the $102$ in the calculation at $k=7$ represents
+$102,230,358,486$ or $614$ at width $640$. Direct calculation
+gives $614$. The three remaining labels send every one of these five
+values to $632$, then to $635$, then to zero.
+
+\subsection{The six smallest trials}
+
+For $1\le k\le6$ we can simply build the rows in descending order
+as in \cref{sec:fold} and read the entire seed. The table gives the
+number of labels, the total number of entries in one cycle of each
+positive row combined, and the last four running values. The column
+$h$ again stops just before the final labels $6,3,2$.
+\[
+\begin{array}{r@{\quad}rrrr@{\qquad}r@{\quad}r@{\quad}r}
+\toprule
+ k & W_k & \text{Labels} & \text{Entries} & h & \star\,6 & \star\,3 & \star\,2\\
+\midrule
+ 1 &10 &12 &26 &6 &8 &9 &0\\
+ 2 &20 &21 &70 &18 &0 &3 &0\\
+ 3 &40 &60 &222 &22 &32 &35 &0\\
+ 4 &80 &99 &586 &70 &72 &75 &0\\
+ 5 &160 &162 &1328 &38 &152 &155 &0\\
+ 6 &320 &429 &3428 &166 &312 &315 &0\\
+\bottomrule
+\end{array}
+\]
+Each cycle includes its initial zero and stops just before the next
+zero. All six final values vanish, completing the exclusion of early
+successes.
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{The running time}\label{sec:finish}
+
+\begin{proof}[Proof of the main theorem]
+Let $k_*$ be the first successful trial. We know that it exists,
+since trial $\theta+1$ would succeed if reached. We have proved
+\[
+  R_{14}<k_*\le\theta+1\le r+1.
+\]
+Every preceding trial finishes and launches the next one. The
+successful trial leaves one label, and the detector halts. Each
+launch costs at least one step, so \eqref{eq:iterates} and
+\eqref{eq:space} give the strict lower bound
+\[
+   q^{\circ3}(16)=1+j^3[15]\le R_{14}<k_*\le T .
+\]
+
+For the upper bound we must pay for every transition, including
+the unsuccessful trials. Put $W=5\cdot2^{k_*}$ and $\psi(x)=x^x$.
+Since $r\ge\mu\ge17$, we have
+\[
+  5W\le 50\cdot2^r\le4^r\le r^r=\psi(r).
+\]
+Thus applying $\psi$ twice to $r$ covers the entire cost bound
+of \cref{prop:runtime}. The growth estimate of \cref{time:bound}
+allows four applications. In particular,
+\[
+ T\le(5W)^{5W}\le\psi(\psi(r))\le R_{15}<s=q^{\circ3}(17).
+\]
+Finally, $\BB(16)$ is at least the first halt time of this particular
+16-state binary machine, which gives the claimed Busy Beaver bound.
+\end{proof}
+
+The argument leaves open whether $q^{\circ3}(17)$ exists. Even
+under that assumption, it locates the first successful trial in
+an interval. Determining its exact index would require settling
+the possibility of hidden successes further along that interval.
+
+\pdfbookmark[2]{Guide to the detailed proofs}{detailed}
+\phantomsection\label{sec:guide}
+\subsection*{Guide to the detailed proofs}
+
+The appendices are grouped by the questions they answer. The first
+two work directly from the program. The next six work with finite
+tables alone.
+\begin{center}
+\renewcommand{\arraystretch}{1.23}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}cl r@{}}
+\toprule
+ & \textbf{Question} & \textbf{Page}\\
+\midrule
+\ref{app:tape} & How do scans copy labels and detect a singleton? & \pageref{app:tape}\\
+\ref{app:refill} & How does an empty stack produce Fibonacci runs? & \pageref{app:refill}\\
+\ref{app:grid} & What happens during the six nines? & \pageref{app:grid}\\
+\ref{app:adjacent} & What separates the two iterates? & \pageref{app:adjacent}\\
+\ref{app:cut} & Why can we discard the long prefix? & \pageref{app:cut}\\
+\ref{app:mixed} & Why do all five possible values give zero? & \pageref{app:mixed}\\
+\ref{app:upper} & How large can the first visible bit be? & \pageref{app:upper}\\
+\ref{app:time} & How much room is there for the running time? & \pageref{app:time}\\
+\ref{app:lean} & How can I check the formal proof? & \pageref{app:lean}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\clearpage
+\appendix
+
+% ------------------------------------------------------------------------
+\section{How the tape implements a stack}\label[appendix]{app:tape}
+
+How can a machine with just two tape symbols copy a number without
+losing its place? A rightward sweep changes each \(01\) to \(10\).
+On the return trip, the first \(01\) that has escaped this change
+tells the machine exactly where the sweep began. We will see how
+this trick carries out a stack reduction and why it also works
+with a supply of \emph{packets} \(0011\) waiting on the right.
+
+\subsection{Reading the table and the tape}
+
+For the tape calculations we exchange the names \st{A} and \st{C}
+in both the rows and the destinations of the published program.
+The blank start is now \st{C}, and \st{A} is the state at the start
+of the arithmetic scan. Here is the entire table in these working
+names. We write \st{C0} for the instruction in row \st{C} on reading
+zero. Thus \st{C0} writes a one, moves right and enters \st{J}.
+
+\begin{center}
+\begingroup
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}ccc@{\quad}ccc@{\quad}ccc@{\quad}ccc@{}}
+\toprule
+ & \(0\) & \(1\) & & \(0\) & \(1\) & & \(0\) & \(1\) & & \(0\) & \(1\) \\
+\cmidrule{1-3}\cmidrule{4-6}\cmidrule{7-9}\cmidrule{10-12}
+\st{A}&\st{0LK}&\st{1LA}&\st{E}&\st{1RE}&\st{1LH}&\st{I}&\st{1LO}&\st{1LM}&\st{M}&\st{0RG}&\st{1LI}\\
+\st{B}&\st{1LE}&\st{1LK}&\st{F}&\st{0RD}&\st{1RC}&\st{J}&\st{1LI}&\st{0RC}&\st{N}&\st{1LN}&\st{0RM}\\
+\st{C}&\st{1RJ}&\st{1RF}&\st{G}&\st{1RN}&\st{0LK}&\st{K}&\st{1LG}&\st{1LB}&\st{O}&\st{0LL}&\st{0R-}\\
+\st{D}&\st{1RL}&\st{1RF}&\st{H}&\st{0LE}&\st{0RF}&\st{L}&\st{0LP}&\st{0LA}&\st{P}&\st{0RB}&\st{0LL}\\
+\bottomrule
+\end{tabular}
+\endgroup
+\end{center}
+
+We draw the tape in physical order, left to right. A state in square
+brackets scans the first bit to its right. For instance
+\(Y[\st{A}]X\) means that \st{A} reads the zero in \(11\,01\).
+We use the four words
+\[
+       Y=11,\qquad X=01,\qquad Z=10,\qquad R=0011.
+\]
+The first two are the ordinary \emph{tiles}. The temporary tile \(Z\)
+appears during copying. A packet \(R\) occupies four cells. Tape beyond
+a displayed configuration is blank unless specified otherwise.
+
+The top of a stack is on the \emph{right} of the tape. Lists of labels
+are written top first, so the first entry of a list corresponds to the
+last \(X\). For a weakly decreasing list \(u\) with entries in
+\([2,n]\), define a physical word by
+\[
+ U_n([])=Y^{n-1},\qquad U_n(x::u)=U_x(u)\,X\,Y^{n-x}.
+\]
+Here \(x::u\) prepends \(x\) to \(u\). By induction \(U_n(u)\) begins
+with \(Y\) and contains \(n-1\) copies of \(Y\) and \(|u|\) copies of
+\(X\). Each \(X\) has exactly one fewer \(Y\) to its left than its
+label.
+
+At the checkpoint \(\mathcal S_W(u)\) the tape is \(U_W(u)\) and
+\st{P} reads its last bit. An ordinary stack at width \(W\) has labels
+at most \(W-1\). It therefore has a final \(Y\) to spare. The machine
+removes this tile before the arithmetic scan, leaving exactly \(W-2\)
+copies of \(Y\). Allowing the label \(W\) temporarily will let us
+describe a deletion by the same rule as an expansion.
+
+For example, the stack \([5,5,3]\) at width seven has three \(X\)'s.
+Both \(X\)'s labelled 5 have four \(Y\)'s to their left. After the trim
+and a short leftward scan, \st{A} has found the top of the stack.
+
+\begin{center}
+\begin{tikzpicture}[x=1.16cm,y=.60cm,font=\small]
+  \foreach \i/\tile/\val in {0/Y/1,1/Y/1,2/X/0,3/Y/1,4/Y/1,5/X/0,6/X/0,7/Y/1,8/Y/1}{
+    \node[Ink] at (\i+.5,1.47) {\(\tile\)};
+    \foreach \j in {0,-1.34}{
+      \begin{scope}[shift={(\i,\j)}]
+        \ifnum\val=0 \fill[Pale] (0.04,0) rectangle (.96,1);
+        \else \fill[Mist] (0.04,0) rectangle (.96,1);\fi
+        \draw[Rule] (.04,0) rectangle (.96,1) (.5,0) -- (.5,1);
+        \node[Ink] at (.27,.5) {\code{\val}};
+        \node[Ink] at (.73,.5) {\code{1}};
+      \end{scope}
+    }
+  }
+  \fill[white] (8.04,-1.34) rectangle (8.96,-.34);
+  \draw[Rule,dashed] (8.04,-1.34) rectangle (8.96,-.34);
+  \foreach \x in {8.27,8.73} \node[Ink] at (\x,-.84) {\code{0}};
+  \node[anchor=east,Ink] at (-.1,.5) {\(\mathcal S_7([5,5,3])\)};
+  \node[anchor=east,Ink] at (-.1,-.84) {After 5 steps};
+  \foreach \x/\y/\q in {8.73/.5/P,6.27/-.84/A}{
+    \draw[Clay,thick] (\x-.23,\y-.5) rectangle (\x+.23,\y+.5);
+    \node[anchor=west,Clay] at (9.4,\y) {\st{\q}};
+  }
+\end{tikzpicture}
+\end{center}
+
+\Needspace{15\baselineskip}
+\subsection{Two steps per tile}
+
+The following paths come directly from the working table. Start at
+the near end of the tile and finish just beyond its far end, back in
+the initial state. Each path reads only the two cells of its tile.
+
+\begin{center}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+State & Direction & Before & Instructions & After\\
+\midrule
+\st{F}& \(\rightarrow\)& \(Y\)& \st{F1} \st{C1}& \(Y\)\\
+\st{F}& \(\rightarrow\)& \(X\)& \st{F0} \st{D1}& \(X\)\\
+\st{C}& \(\rightarrow\)& \(Y\)& \st{C1} \st{F1}& \(Y\)\\
+\st{C}& \(\rightarrow\)& \(X\)& \st{C0} \st{J1}& \(Z\)\\
+\st{K}& \(\leftarrow\)& \(Y\)& \st{K1} \st{B1}& \(Y\)\\
+\st{K}& \(\leftarrow\)& \(Z\)& \st{K0} \st{G1}& \(X\)\\
+\st{A}& \(\leftarrow\)& \(Y\)& \st{A1} \st{A1}& \(Y\)\\
+\st{M}& \(\leftarrow\)& \(Y\)& \st{M1} \st{I1}& \(Y\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Consequently \st{F} crosses an ordinary word of \(m\) tiles unchanged
+in \(2m\) steps. State \st{C} crosses it in the same time, converting
+every \(X\) to \(Z\). State \st{K} reverses that conversion while
+crossing back. These assertions follow by concatenating paths. They
+hold with arbitrary tape contents on both sides.
+
+\begin{lemma}[Trimming the right end]\label[lemma]{tape:trim}
+Suppose \(W\ge3\). The following rules describe the start of a scan
+from \(\mathcal S_W\).
+\begin{itemize}
+\item For a suffix \(X Y^{k+1}\), the machine reaches
+      \([\st{A}]X Y^k\) in \(2k+3\) steps, preserving the prefix.
+\item From \(\mathcal S_W([])\) it reaches \st{A} on the blank just
+      before \(2(W-2)\) consecutive marks in \(2(W-1)\) steps.
+\item From \(\mathcal S_W(W::u)\) it reaches \(\mathcal S_W(u)\)
+      in two steps.
+\end{itemize}
+\end{lemma}
+\begin{proof}
+The instructions \st{P1} \st{L1} erase a final \(Y\) and enter \st{A}
+on the preceding cell. The scan across the remaining \(Y\)'s costs
+two steps each. If it reaches an \(X\), one more \st{A1} puts the
+head on its zero. A final \(X\) in place of the original \(Y\)
+triggers \st{P1} \st{L0}, which erase it and return to \st{P}.
+\end{proof}
+
+\subsection{One sweep for two purposes}
+
+Each \(Y\) in a prefix \(U\) contributes a new \(X\) to a run on
+the right, and each \(X\) in \(U\) is skipped. The prefix itself
+survives. An ordinary reduction starts with one \(X\) in the run.
+A refill starts with two, followed by packets. The following
+statement covers both.
+
+\begin{lemma}[Copy sweep]\label[lemma]{lem:copy}
+Let \(U=Yp\) be a word of ordinary tiles. Put \(c=\#_Y p\) and
+\(g=c+1\), the number of \(Y\)'s in \(U\). For nonnegative integers
+\(d,k,i,r\), put \(h=\min(g,r)\). The machine has the path
+\[
+\begin{array}{r@{\quad}l}
+ \text{in}  & U\,X\,Y^d\,[\st{A}]\,X^{i+1}Y^k R^r\\[2pt]
+ \text{out} & U\,Y^{d+1}\,X^{i+g+1}Y^{k+h}\,[\st{F}]\,R^{r-h}.
+\end{array}
+\]
+If \(r=h\), state \st{F} reads the first exterior blank. Write
+\(|p|\) for the length in tiles and put \(J=k+i+d+1+|p|+2c\).
+The path takes at least one step and at most
+\begin{equation}\label{tape:copycost}
+ \underbrace{2d+3}_{\text{selection}}
+ +\underbrace{g(4J+14)+2|p|}_{\text{copies and skips}}
+ +\underbrace{3+2(J+4)}_{\text{final scan}} .
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+\emph{Selection.}
+The first instruction \st{A0} leaves the scanned \(X\) in place and
+enters \st{K} moving left. After \(d\) repetitions of \st{K1} \st{B1},
+the head reaches the \(X\) just after \(U\). The pair \st{K1} \st{B0}
+changes that \(X\) to \(Y\). This leaves \st{E} on the last bit of
+\(U\) after \(2d+3\) steps, with suffix \(Y^{d+1}X^{i+1}Y^kR^r\).
+
+\smallskip
+\emph{One copy.}
+At each visit, \st{E} reads the right bit of the next tile of \(U\),
+working from right to left. On \(X\), the two instructions
+\st{E1} \st{H0} simply cross the tile. On \(Y\), we claim the change
+in the tape is
+\[
+ \underbrace{Y}_{\text{current tile}}\,v\,X\,Y^kR^r
+ \quad\longrightarrow\quad
+ Y\,v\,X\,X\,Y^{k+e}R^{r-e},\qquad e=\min(1,r).
+\]
+Here \(v\) is the entire ordinary word between the current tile and
+the \emph{last} \(X\), including any earlier \(X\)'s in the run.
+The head ends in \st{E} immediately to the left of the current tile.
+
+To check the claim, write \(\widehat v\) for \(v\) with every \(X\)
+changed to \(Z\). The underlined tiles in the following calculation
+have the head on their \emph{right} bit.
+\[
+\begin{array}{@{}ll@{\qquad}l@{}}
+\text{Operation} & \text{Resulting tape} & \text{Steps}\\[2pt]
+\text{Mark the starting tile}
+ & X[\st{C}]\,v\,X\,Y^kR^r & 3\\
+\text{Scan right and turn}
+ & X\,\widehat v\,\underline Z\,Y^{1+k+e}R^{r-e}
+ & 2(|v|+1)+4k+3\\
+\text{Insert and return}
+ & \underline X\,v\,X\,X\,Y^{k+e}R^{r-e}
+ & 4+2|v|
+\end{array}
+\]
+In the first line, \st{E1} \st{H1} \st{F1} turn the donor \(Y\)
+into the unconverted \(X\) that will mark the way back.
+In the second, \st{C} scans \(vX\) and then \(Y^k\). The next two
+cells are zero, whether they come from a packet or from blank tape.
+The instructions \st{C0} \st{J0} \st{I1} write two ones and enter
+\st{M} just to their left. A packet, if present, leaves another
+\(11\) behind them. State \st{M} now passes the original \(k\)
+copies of \(Y\) to the left, stopping at the zero of the last \(Z\).
+
+In the third line, \st{M0} \st{G1} \st{K0} \st{G1} change \(ZY\)
+to \(XX\). State \st{K} restores \(\widehat v\) to \(v\) and reaches
+the unconverted starting tile. Finally \st{K1} \st{B0} restore that
+\(X\) to \(Y\), entering \st{E} on its left. These two last steps
+bring the total to
+\[
+       3+2(|v|+1)+4k+3+4+2|v|+2=4(k+|v|)+14.
+\]
+
+\smallskip
+\emph{The full prefix.}
+After processing a suffix \(t\) of \(U\) containing \(j\) copies of
+\(Y\), the word to the right of the head is
+\[
+ t\,Y^{d+1}X^{i+1+j}Y^{k+\min(j,r)}R^{r-\min(j,r)} .
+\]
+This follows by induction using the copy and skip rules. The formula
+also holds when all packets have been used, since later copies draw
+on ordinary blanks. Before each copy \(t\) is a suffix of \(p\), so
+\(|t|\le |p|\) and \(j\le c\). The quantity \(k+|v|\) in the
+single-copy cost, evaluated at this point, is
+\[
+    k+\min(j,r)+|t|+d+1+i+j\ \le\ J .
+\]
+There are \(g\) copies and at most \(|p|\) skips. This proves the
+middle term of \eqref{tape:copycost}.
+
+\smallskip
+\emph{Final scan.}
+State \st{E} now reads the exterior blank on the left. Since \(U\)
+starts with \(Y\), the three instructions \st{E0} \st{E1} \st{H1}
+write and then clear a temporary mark, leaving \st{F} on the first
+bit of \(U\). The scan in \st{F} crosses
+\[
+       1+|p|+(d+1)+(i+g+1)+(k+h)\ \le\ J+4
+\]
+tiles, at two steps each. This gives the required endpoint and
+the last term of the bound.
+\end{proof}
+
+\Needspace{9\baselineskip}
+\begin{lemma}[Turning at the right edge]\label[lemma]{tape:turn}
+From the output of \cref{lem:copy}, two local paths are possible.
+If \st{F} meets an exterior blank, \st{F0} \st{D0} \st{L0} \st{P1}
+\st{L0} leave the exterior blank and put \st{P} on the last bit of
+the word. If a packet remains, the path
+\[
+       [\st{F}]\,0011\ \longrightarrow\ [\st{A}]\,0101
+\]
+takes four steps, \st{F0} \st{D0} \st{L1} \st{A1}. Thus the first
+packet becomes \(XX\), with \st{A} on the first \(X\).
+\end{lemma}
+\begin{proof}
+In either case the first two steps change \(00\) to \(01\) and
+enter \st{L} on the next cell. Its value determines the remaining
+steps as listed.
+\end{proof}
+
+\subsection{The reduction and the halt}
+
+\begin{proposition}[One stack reduction]\label[proposition]{tape:pair}
+Let \(2\le a\le b<W\) and let \(u\) be a weakly decreasing list in
+\([2,a]\). Starting at \(\mathcal S_W(b::a::u)\), the machine reaches
+\[
+ \begin{cases}
+   \mathcal S_W([b+1]^a u), & b+1<W,\\
+   \mathcal S_W(u), & b+1=W
+ \end{cases}
+\]
+in at least one and at most \(50W(W+|u|)\) steps. The notation
+\([b+1]^a u\) prepends \(a\) copies of \(b+1\) to \(u\).
+\end{proposition}
+\begin{proof}
+Put \(k=W-b-1\), \(d=b-a\) and \(U=U_a(u)\). The tape before
+trimming is \(U X Y^d X Y^{k+1}\). Trimming takes \(2k+3\) steps.
+Apply \cref{lem:copy} with \(i=r=0\). The prefix \(U\) has \(a-1\)
+copies of \(Y\), so the run that started with a single \(X\) ends
+with exactly \(a\) of them. The output tape is
+\[
+             U\,Y^{d+1}X^aY^k.
+\]
+Each new \(X\) has \(a-1+d+1=b\) copies of \(Y\) to its left,
+so its label is \(b+1\). The five-step turn gives the corresponding
+checkpoint. If \(k=0\), all \(a\) copies have label \(W\).
+\Cref{tape:trim} removes them in \(2a\) further steps.
+
+For the time estimate write \(S=W+|u|\). With \(U=Yp\), we have
+\(|p|=a-2+|u|\), \(c=a-2\) and \(J=W+2a-6+|u|\le3S\). In particular
+\(4J+14\le17S\). Adding the trim, turn and at most \(2a\) deletion
+steps to \eqref{tape:copycost} gives at most
+\[
+  2W+20+2|p|+2J+g(4J+14)
+     \ \le\ 17S+17WS\ \le\ 50WS .
+\]
+The trim alone costs at least one step.
+\end{proof}
+
+\begin{proposition}[Singleton detector]\label[proposition]{tape:singleton}
+From \(\mathcal S_W([b])\) with \(2\le b<W\), the machine first
+halts after \(2W+6\) transitions, leaving \(2W-2\) ones.
+\end{proposition}
+\begin{proof}
+Trim and scan as above. After \(2(W-b-1)+3\) steps the tape is
+\[
+              Y^{b-1}[\st{A}]X Y^{W-b-1}.
+\]
+The next \st{A0} and \(b-1\) pairs \st{K1} \st{B1} look for the
+second \(X\). Instead, \st{K} reaches a blank just to the left of
+the word. Number that blank \(-1\). The remaining path is
+\[
+     \st{K0}\quad\st{G0}\quad\st{N1}\quad
+     \st{M1}\quad\st{I0}\quad\st{O1}.
+\]
+The first two steps mark cells \(-1,-2\). The next three clear
+\(-1\), preserve cell \(0\) and restore the mark at \(-1\).
+Finally \st{O1} clears \(-2\) and halts. The path is live until
+this last step. Its total length from \st{P} is
+\(2(W-b-1)+3+1+2(b-1)+6=2W+6\). The trimmed word retains its
+\(2(W-2)+1\) marks, with one additional mark in cell \(-1\).
+\end{proof}
+
+\clearpage
+
+% ------------------------------------------------------------------------
+\section{From a blank tape to Fibonacci runs}\label[appendix]{app:refill}
+
+The same sweep that reduces a pair can build the next trial.
+The machine starts the sweep with two copies of $X$ on the right
+and a supply of packets $R=0011$. If a packet remains after the
+sweep, the last $X$ in the new run starts the next pass. If the
+packets run out during copying, that $X$ stays in the stack.
+This accounts for the extra copy in the final run of equal labels.
+
+For a target width $W\ge6$, define $\seed(W)$ by starting
+with $(a,b)=(3,6)$ and the top-first list $u=[3,2]$. While $b<W$,
+prepend $a$ copies of $b$ to $u$ and replace $(a,b)$ by $(b,a+b)$.
+If the loop ends with $b>W$, prepend one more copy of the last
+label, now $a$. Write $[b]^a u$ for the list obtained by prepending
+the $a$ copies.
+
+\begin{proposition}\label[proposition]{refill:bound}
+From the empty stage $\mathcal S_w([])$ with $w\ge3$, the machine
+reaches $\mathcal S_W(\seed(W))$ for $W=2w$ in at least
+one and at most $1000W^3$ steps. From \st{C} on blank tape it reaches
+the same stage for $W=10$ in 1193 steps.
+\end{proposition}
+
+\subsection{Two ways to enter the refill}
+
+Write a bracketed state just before the bit it reads. All cells
+outside the displayed word are blank. The two entry paths meet at
+a configuration of the form
+\[
+ D(n,j)=[\st{A}]\,0\,1^n\,00\,R^j.
+\]
+For a retry, the empty trim of \cref{tape:trim} takes $2(w-1)$
+steps and leaves $2(w-2)$ marks. This is $D(W-4,0)$.
+For the first trial the machine builds $D(6,0)$ directly.
+
+To check the first trial, place the head at cell zero.
+The table below gives the configuration every 21 steps, read down
+the left half and then down the right. The last column in each half
+is hexadecimal, with bit $p+11$ recording cell $p$ and bit zero
+the least significant bit.
+\begin{center}
+\small
+\begin{tabular}{@{}rrrc@{\qquad\qquad}rrrc@{}}
+\toprule
+Step & State & Head & Marks & Step & State & Head & Marks\\
+\midrule
+  0 & \st{C} & $0$    & \code{000000} & 210 & \st{I} & $4$    & \code{01bb76}\\
+ 21 & \st{P} & $-1$   & \code{006600} & 231 & \st{J} & $3$    & \code{017bd6}\\
+ 42 & \st{F} & $-6$   & \code{006620} & 252 & \st{H} & $-8$   & \code{055df6}\\
+ 63 & \st{F} & $-1$   & \code{0066ec} & 273 & \st{J} & $9$    & \code{0abbec}\\
+ 84 & \st{F} & $-8$   & \code{007d76} & 294 & \st{B} & $-10$  & \code{155df4}\\
+105 & \st{A} & $-1$   & \code{001d76} & 315 & \st{D} & $7$    & \code{155df6}\\
+126 & \st{G} & $-2$   & \code{0077d6} & 336 & \st{B} & $-4$   & \code{0005f6}\\
+147 & \st{F} & $3$    & \code{006bec} & 357 & \st{K} & $-1$   & \code{0013fc}\\
+168 & \st{E} & $-10$  & \code{01d5f7} & 378 & \st{F} & $-2$   & \code{0015fe}\\
+189 & \st{P} & $7$    & \code{05d5f6} & 399 & \st{A} & $-11$  & \code{00007e}\\
+\bottomrule
+\end{tabular}
+\end{center}
+For each transition, read the bit for the current head position,
+replace it by the written bit, move the head one cell and update
+the state. The head stays in $[-11,12]$ throughout. The last row
+puts \st{A} at $-11$ with exactly the six marks $-10,\ldots,-5$.
+
+The fixed calculations here can all be checked on finite windows.
+The evaluator in \code{Fib16.Packet} keeps two lists, nearest cells
+first, with the head at the front of the right list. On moving right
+it transfers the written bit to the left list. On moving left it
+places the nearest left bit just before the written bit on the right
+list. It rejects a missing read, a missing left bit on a left move,
+or a halt. Induction on the number of steps shows that a successful
+calculation holds for arbitrary streams beyond the two lists.
+
+\Needspace{10\baselineskip}
+\subsection{Trading one mark for one packet}
+
+\begin{lemma}\label[lemma]{refill:shorten}
+For $n\ge1$ the machine goes from $D(n,j)$ to $D(n-1,j+1)$
+in $6n+13$ steps. The head finishes three cells to the left of
+its initial position.
+\end{lemma}
+
+\begin{proof}
+The block \code{K0 G0 N1 M0 G1} acts on four consecutive cells by
+\[
+       0[\st{K}]001 \ \xrightarrow{5}\ 10[\st{K}]00 .
+\]
+Numbering the cells from zero, its read positions are $1,0,1,2,3$.
+After \code{A0} and $i$ repetitions of this block, for
+$0\le i\le n$, the configuration is therefore
+\[
+       1^i\,0[\st{K}]00\,1^{n-i}\,00\,R^j .
+\]
+For $i=0$ the zero immediately left of \st{K} is an exterior blank.
+For $i<n$ the next four-cell window starts at that zero and ends at
+the first remaining mark of the initial run.
+
+At $i=n$ the last transferred mark and five zeros give the window
+$10[\st{K}]0000$. Use the following thirteen moves.
+\begin{center}
+\code{K0 G0 N1 M0 G0 N0 N1 M1 I0 O0 L0 P1 L1}
+\end{center}
+The first twelve stay in the window, yielding $[\st{L}]100011$.
+The last clears the initial mark and puts \st{A} just to the left
+of $000011=00R$. Thus a new packet precedes the $j$ old packets.
+Now $n-1$ moves \st{A1} cross the remaining marks, putting the head
+on the blank immediately to their left. If $n=1$, this scan takes
+no steps and \st{A} already reads the blank before $00R^{j+1}$.
+The four-cell moves shifted the run left by three. The total time
+is $1+5n+13+(n-1)=6n+13$.
+\end{proof}
+
+Put $m=W-4$. Starting at $D(m,0)$, the machine reaches $D(0,m)$
+in $\sum_{n=1}^{m}(6n+13)=3m^2+16m$ steps. There are at least
+two packets. Reset local coordinates so that \st{A} reads cell
+$-1$. The first two packets have marks at $4,5,8,9$, and the
+remaining packets begin at $10$. The following 77 transitions
+convert the first two packets into the initial word.
+\begin{center}
+\begin{tabular}{@{}l@{}}
+\code{A0 K0 G0 N1 M0 G0 N0 N1 M1 I0 O0}\\
+\code{L0 P1 L0 P0 B0 E0 E1 H1 F1 C0 J0}\\
+\code{I1 M1 I0 O0 L0 P0 B0 E0 E1 H1 F1}\\
+\code{C0 J1 C1 F1 C1 F0 D1 F1 C0 J0 I1}\\
+\code{M1 I1 M0 G1 K0 G1 K1 B1 K0 G1 K1}\\
+\code{B0 E0 E1 H1 F1 C1 F0 D1 F1 C1 F0}\\
+\code{D1 F0 D1 F1 C1 F1 C1 F0 D0 L1 A1}
+\end{tabular}
+\end{center}
+The reads lie in $[-9,8]$. The head ends at $6$ in \st{A}, and
+the marked cells in $[-9,9]$ are exactly
+$-8,-7,-5,-4,-3,-1,1,2,3,4,5,7,9$. Hence the word starting at
+$-8$ is
+\begin{equation}\label{refill:first}
+       YX\,YX\quad X Y^2\quad [\st{A}]XX\,R^{W-6}.
+\end{equation}
+This calculation still applies with no remaining packets, at $W=6$.
+
+\Needspace{9\baselineskip}
+\subsection{How a pass advances the two terms}
+
+Take $2\le a<b\le W$ and a weakly decreasing list $u$ of labels
+in $[2,a]$ with $|u|+4=b$. Set $r=W-b$. The pass begins at
+\begin{equation}\label{refill:pass}
+       U_a(u)\,X Y^{b-a-1}\,[\st{A}]XX\,R^r .
+\end{equation}
+At an ordinary arithmetic scan \st{A} reads the zero of the
+rightmost $X$. Here there is one more $X$ on its right.
+In \cref{refill:first}, $U_3([3,2])=YXYX$, giving exactly
+\cref{refill:pass} with $(a,b)=(3,6)$.
+
+Write $U_a(u)=Yp$. The word $p$ contains $a-2$ copies of $Y$
+and $|u|$ copies of $X$. Apply \cref{lem:copy} with
+\[
+      d=b-a-1,\qquad k=0,\qquad i=1,\qquad r=W-b .
+\]
+The initial scan takes $2(b-a)+1$ steps. It executes \st{A0},
+then $d$ repetitions of \st{K1}~\st{B1}, then \st{K1}~\st{B0}, turning
+the $X$ immediately after $U_a(u)$ into a $Y$. The $a-1$ donor tiles $Y$
+in $U_a(u)$ now each supply one more $X$. After $j$ such tiles,
+the suffix to the right of $U_a(u)$ is
+\[
+       Y^{b-a}X^{2+j}Y^{\min(j,r)}R^{r-\min(j,r)}.
+\]
+Each packet consumed contributes its final two marks as a $Y$.
+Once the packets run out, copying continues on blank tape without
+adding further $Y$ tiles. With $h=\min(a-1,r)$ the final scan of
+\cref{lem:copy} therefore ends at
+\begin{equation}\label{refill:edge}
+       U_a(u)\,Y^{b-a}X^{a+1}Y^h\,[\st{F}]R^{r-h}.
+\end{equation}
+Each $X$ in the new run has label $b$ because exactly $b-1$
+copies of $Y$ precede it.
+
+\paragraph{A packet remains, $a+b\le W$.}
+Here $h=a-1$ and $r-h\ge1$. By \cref{tape:turn}, the four moves
+\mbox{\code{F0 D0 L1 A1}} turn the next $R$ into $XX$ and put \st{A}
+on the first of them. Of the $a+1$ copies of $X$ in
+\cref{refill:edge}, the first $a$ extend the prefix to
+$U_b(u')=U_a(u)\,Y^{b-a}X^a$, where $u'=[b]^a u$.
+The last $X$ starts the next pass. We now have
+\[
+ U_b(u')\,X Y^{a-1}\,[\st{A}]XX\,R^{W-(a+b)}.
+\]
+Since $a-1=(a+b)-b-1$, this is \cref{refill:pass} with $(a,b)$
+replaced by $(b,a+b)$.
+The labels of $u'$ are in $[2,b]$ in decreasing order with ties
+allowed, and $|u'|+4=a+b$.
+
+\paragraph{The last packet was used, $b<W<a+b$.}
+Here $h=r>0$. By \cref{tape:turn}, the five moves
+\mbox{\code{F0 D0 L0 P1 L0}} restore the blank exterior and leave \st{P} on
+the last bit of
+\[
+        U_a(u)\,Y^{b-a}X^{a+1}Y^{W-b}
+        = U_W([b]^{a+1}u).
+\]
+Since at least one $Y$ follows the run, all $a+1$ copies of $b$
+survive the trim. This is exactly the extra copy prescribed when
+the next term $a+b$ exceeds $W$.
+
+\paragraph{No packet at entry, $b=W$.}
+Now $r=h=0$. The same five moves reach
+$\mathcal S_W([W]^{a+1}u)$. Each \code{P1 L0} removes a terminal
+$X$ by \cref{tape:trim}. After $2(a+1)$ steps the configuration
+is $\mathcal S_W(u)$. This also explains what happens when the
+preceding pass had $a+b=W$.
+
+In a continuing pass the $a-1$ donor $Y$ tiles consume $a-1$
+packets and the turn consumes one more. Thus the update
+$(a,b)\mapsto(b,a+b)$ reduces $W-b$ by $a$. The three cases
+therefore prove that the terminal stage is
+$\mathcal S_W(\seed(W))$. Since the two initial terms
+are multiples of three, all their successors are as well. The actual
+widths $5\cdot 2^k$ never equal a term, so the last run at each of
+these widths gets the extra copy.
+
+\Needspace{12\baselineskip}
+\subsection{Step bounds and the first trial}
+
+\begin{proof}[Proof of \cref{refill:bound}]
+In the notation of \cref{lem:copy}, $c=a-2$, $|p|=a-2+|u|$ and
+\[
+   J=1+(d+1)+|p|+2c=b+|u|+2a-5\le4W .
+\]
+Since $c+1\le W$, $|p|\le 2W$ and $d\le W$, the sweep costs at most
+\[
+  2d+3+(c+1)(4J+14)+2|p|+3+2(J+4)
+  \le 16W^2+28W+14 .
+\]
+Allowing another $5+2(a+1)$ steps for the turn and any deletions
+bounds a pass by $100W^2$. Starting at \cref{refill:pass} there
+are at most $W-b+1$ passes, hence at most $100W^3$ steps.
+For a retry, the preceding trim, shortenings and fixed turn cost
+\[
+    2(w-1)+3(W-4)^2+16(W-4)+77
+    \le 3W^2+17W+77\le100W^2 .
+\]
+Together these give the claimed upper bound. Each pass includes
+at least the first move \code{A0}.
+
+From blank, \st{C} reaches $D(6,0)$ in 399 steps. The first pass
+starts at time $399+3\cdot6^2+16\cdot6+77=680$. It adds three
+copies of 6 and leaves one packet. The second adds seven copies of
+9. Each skipped $X$ costs two steps. In the notation of the proof
+of \cref{lem:copy}, a donor $Y$ costs $4(k+|v|)+14$ steps.
+For instance, at the first donor the tape reads
+\[
+ YX\,\underbrace{Y}_{\text{donor}}\,
+ \underbrace{X\,Y^3 X}_{v}\,X R^4 .
+\]
+Here $k=0$ and $|v|=5$, giving a cost of $34$. The final scan
+crosses 13 tiles on the first pass and 21 on the second. Including
+its three entrance moves and the turn gives $3+2\cdot13+4=33$
+and $3+2\cdot21+5=50$ steps respectively.
+\begin{center}
+\small
+\begin{tabular}{@{}ccrcr@{}}
+\toprule
+$(a,b)$ & Initial scan & Donors & Final scan and turn & Total\\
+\midrule
+$(3,6)$ & 7 & $2\cdot2+34+50$ & $33$ & $128$\\
+$(6,9)$ & 7 & $2\cdot5+42+54+62+74+86$ & $50$ & $385$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Thus the stage for the list $[9]^7[6]^3[3,2]$ is reached at time
+$680+128+385=1193$.
+\end{proof}
+
+As a check on the head position, the first six marks began at
+cell $-10$. Six shortenings and the fixed turn move the word
+origin to $-10-18-8=-36$. Put $V=YX\,YX\,Y^3X^3Y^3X^7$.
+At time 1193 the tape reads $VY$ with \st{P} on cell 5.
+After \code{P1 L1 A1}, at time 1196, the word is $V$ with \st{A}
+on cell 2, the zero of the last $X$. All exterior cells are blank
+in both cases.
+
+The Lean modules \code{Fib16.Packet}, \code{Fib16.Pass} and
+\code{Fib16.Refill} prove the fixed paths, the pass identities
+and the bounds on refill time. The formal bound from blank is
+$1000\cdot10^3$ steps, which suffices in place of the exact
+count for the first trial.
+
+\clearpage
+
+% ------------------------------------------------------------------------
+\section{Small tables and changes of representative}\label[appendix]{app:grid}
+
+How can a table of width \(512\) tell us anything about an index as
+large as \(q^{\circ 3}(17)\)? Projection gives exact answers to
+questions about a few low bits. The action laws turn these small
+answers into comparisons at much larger indices. The main example
+here is the effect of multiplying by \(9\) six times. We will be
+able to read one output exactly and bound the next one without
+evaluating it.
+
+Throughout this appendix \(s\ge17\) is the ambient order. Write
+\(*_m\) for multiplication at order \(m\), and omit the subscript at
+order \(s\). Recall that \(a[t]=v(a*2^t)\) with \(v(0)=s\).
+We use \(a\equiv_t b\) for agreement modulo \(2^t\), and
+\(x\prec y\) for \(x\le y\) with strict inequality if \(y<s\).
+The latter convention lets us use strict increase even when a bound
+might reach the cap.
+
+\subsection{Checking the small inputs}\label{grid:small}
+
+The following algorithm suffices to reproduce all the numerical
+inputs in this appendix. In order \(m\), set \(N=2^m\). Store each
+positive row \(a\) as a list \(L_a\) beginning at column zero and
+ending just before the first return to zero. Number list positions
+starting at zero. To read an entry, use
+\[
+ f(x,b)=
+ \begin{cases}
+ b\bmod N & x=0,\\
+ L_x[b\bmod |L_x|] & 0<x<N.
+ \end{cases}
+\]
+The row recurrence gives a short procedure.
+\begin{quote}
+\begin{tabbing}
+\qquad\=\qquad\=\kill
+\textbf{for} \(a=N-1,N-2,\ldots,1\) \textbf{do}\\
+\> \(L_a\gets [0]\), \quad \(x\gets f(0,a+1)\)\\
+\> \textbf{while} \(x\ne0\) \textbf{do}\\
+\>\> append \(x\) to \(L_a\)\\
+\>\> \(x\gets f(x,a+1)\)
+\end{tabbing}
+\end{quote}
+Every nonzero \(x\) encountered in the loop exceeds \(a\), so its row
+is already available. The entries increase until they return to zero,
+where the recurrence starts over. As checks on the calculation, the
+total lengths of the stored lists for \(m=9,11,17\) are respectively
+\(6\,479\), \(34\,031\) and \(3\,758\,999\).
+The Lean proof uses an even smaller explicit table. Its lookups stop
+at order nine, and the modules \code{Digits}, \code{Delta} and
+\code{Eleven} derive the higher entries by controlling periods between
+multiples of \(16\) and \(256\).
+
+For a first example, \(2*_9 8=448=7\cdot 2^6\).
+In every larger table this product has the same low nine bits, so its
+valuation is still \(6\). Thus \(2[3]=6\). Applying the same test to
+rows 0 through 15 gives the readings below. A dash means that
+the product vanishes at order nine, giving only a lower bound of nine
+on the reading.
+\[
+\begin{array}{c@{\quad}ccccc}
+\toprule
+ i & i[0] & i[1] & i[2] & i[3] & i[4]\\
+\midrule
+ 0&0&1&2&3&4\\
+ 1&1&2&4&8&-\\
+ 2&0&2&4&6&-\\
+ 3&2&3&4&5&-\\
+ 4&0&1&3&4&-\\
+ 5&1&3&-&-&-\\
+ 6&0&3&-&-&-\\
+ 7&3&4&-&-&-\\
+\bottomrule
+\end{array}
+\qquad
+\begin{array}{c@{\quad}ccccc}
+\toprule
+ i & i[0] & i[1] & i[2] & i[3] & i[4]\\
+\midrule
+ 8&0&1&2&4&-\\
+ 9&1&2&-&-&-\\
+10&0&2&-&-&-\\
+11&2&4&-&-&-\\
+12&0&1&4&5&-\\
+13&1&4&-&-&-\\
+14&0&4&8&-&-\\
+15&4&5&6&7&8\\
+\bottomrule
+\end{array}
+\]
+The distinction between a product and its valuation matters here.
+For example, \(2*_9 3=271\) gives \(2*3\equiv_8 15\), but the
+congruence already fails modulo \(2^9\).
+
+\paragraph{A few higher readings.}
+The key computation at order seventeen is \(14*_{17}16=65536\).
+Here is a way to trace it using short periods. Write \(p(x)\) for
+the period of row \(x\) at that order. The following digit tests
+can each be checked by the preceding algorithm.
+\[
+\begin{array}{ll}
+ p(16i+d)\mid16
+ & 1\le i\le14,\quad 1\le d\le15,\\
+ p(240+d)\mid16 &1\le d\le14,\\
+ p(256i+d)\mid256 & 1\le i\le255,\quad 1\le d\le255 .
+\end{array}
+\]
+For \(m=16\) or \(256\), a period dividing \(m\) turns column
+\(mi+1\) into column 1. Thus row \(mi\) counts up by ones for
+as long as the intervening rows pass the test. In turn, row
+\(m-1\) counts in strides of \(m\), since from \(mi\) its next
+entry is \((mi)*_{17}m\). We obtain
+\[
+ 15*_{17}15=240,\qquad 240*_{17}15=255,\qquad
+ 255*_{17}256=65536 .
+\]
+The first two identities give \(14*_{17}3=255\). The third gives
+\(255[8]=16\). Since \(14[2]=8\) and \(3[2]=4\), intertwining
+now gives \(14[4]=(14*3)[8]=16\), with the last equality read
+by projection to order seventeen. Applying \((a+1)[a[t]]=a[j[t]]\)
+twice gives
+\[
+ 13[2]=14[13[1]]=14[4]=16,\qquad
+ 15[8]=15[14[2]]=14[4]=16.
+\]
+In particular \(15*_{17}256=65536\), the only element of valuation
+\(16\) at that order.
+
+Set \(K=j[4]\), \(\mu=7[2]\), \(\tau=6[2]\) and \(\sigma=5[2]\).
+The successor identity and the small readings give
+\begin{align}
+ \mu &= 8[4]=9[2]=10[2]=11[2]=12[4]=13[4]=14[16],
+       \label{grid:mu}\\
+ \tau &= 7[3],\qquad \sigma=6[3],\qquad
+ K=2[4]=3[4]=4[4]=5[3]. \label{grid:k}
+\end{align}
+For example, the first two steps are \(8[7[1]]=7[j[1]]\) and
+\(9[8[2]]=8[j[2]]\). Since \(13[2]=16<s\), the reading \(13[4]\)
+is at least \(17\). Comparing inputs 2 and 3 in rows 7, 6 and 5
+successively gives
+\[
+ 17\le\mu\prec\tau\prec\sigma\prec K .
+\]
+If \(j[16]<s\), then \(K<s\) and all three comparisons are strict.
+
+\paragraph{Two products in the first row.}
+At order seventeen the periods of rows \(5,6,7,9,10,11\) divide
+\(4\) by \eqref{grid:mu} and the preceding inequalities.
+Consequently row 4 begins \(5,6,7,8\) at columns 1 through 4.
+Indeed, each new step uses column 5, equivalent to column 1 in
+the intervening rows. Likewise row 8 begins \(9,10,11,12\).
+So row 3 begins \(4,8,12\). The recurrence gives
+\[
+ 1*_{17}2=2*_{17}2=3*_{17}3=12.
+\]
+At order sixteen, \(13[2]=16\) makes column 4 of row 13 vanish.
+It follows that
+\[
+ 1*_{16}3=12*_{16}2=13*_{16}13=13*_{16}1=14.
+\]
+Thus \(j*2\equiv_{17}12\) and \(j*3\equiv_{16}14\). The different
+cutoffs are important. At order seventeen, row 13 has period eight
+and its fourth entry is \(65536\). Its fifth entry is
+\(65536*_{17}14=65550\), since this projects to 14 at order
+sixteen and must exceed \(65536\). Hence \(1*_{17}3=65550\).
+
+\paragraph{The input used in the descent through row six.}
+We also need \((1*5)[3]=10\). At order eleven, the recurrence gives
+\[
+ 1*_{11}4=14*_{11}2=15*_{11}15=240,\qquad
+ 1*_{11}5=240*_{11}2=242 .
+\]
+To see what happens at column 8 of row 242, one can use the pattern
+in row 240. For \(0\le i<8\), start at value \(256i\) in column
+\(16i\). The next entry is \(256i+241\) because row \(256i\)
+counts up by ones through column \(241\). This follows from
+the period test for \(256i+d\), projected to order eleven,
+or from the zero row if \(i=0\).
+The next fourteen steps add one each.
+The rows \(256i+240+d\), \(1\le d\le14\), have periods dividing
+16 as one can check directly, so column 241 is equivalent to column
+1. For row \(256i+255\) the reading at zero is at least eight,
+leaving room for at most three increases before reaching the cap
+eleven. Its period divides eight. One more step therefore gives
+\(256(i+1)\bmod2048\), starting the next block.
+
+In particular \(240*_{11}8=248\), \(240*_{11}64=1024\) and
+\(240*_{11}128=0\). Since \(242*_{11}16=0\) and \(2*_7 8=64\),
+left distributivity gives
+\[
+ \begin{aligned}
+ 242*_{11}8
+ &=242*_{11}248=(240*_{11}2)*_{11}(240*_{11}8)\\
+ &=240*_{11}(2*_{11}8)=240*_{11}64=1024.
+ \end{aligned}
+\]
+The valuation \(10\) lies strictly below \(11\), so it lifts.
+
+\subsection{Changing the representative}
+
+Knowing \(A\bmod 2^k\) determines all readings of \(A\) strictly
+below \(k\). At \(k\) itself there is some freedom. We exploit this
+by replacing \(A\) with a row whose reading at a chosen input is
+easier to bound. Write
+\[
+ \mathcal R(A,r,k)
+ \quad\Longleftrightarrow\quad
+ \exists D\ \bigl(D\equiv_k A\ \text{ and }\ D[r]\le k\bigr).
+\]
+If \(k<s\), the witness \(D\) gives information about every earlier
+input. For \(t<r\), strict increase gives \(D[t]<k\), and hence
+\(A[t]=D[t]<k\).
+
+\begin{lemma}[Changing representatives]\label[lemma]{grid:rep}
+The following rules hold for \(k<s\).
+\begin{enumerate}[label=\textup{(\roman*)}]
+\item If \(W\equiv_r0\) and \(A[r]=k\), then
+  \(\mathcal R(A\circ W,r,k)\).
+\item If \(W\equiv_r0\) and \(\mathcal R(A\circ W,r,k)\), then
+  \(\mathcal R(A,r,k)\).
+\item If \(\mathcal R(E\circ W,r,k)\), \(z<r\) and \(T[z]\le r\),
+  then \(\mathcal R(E\circ(W*T),W[z],k)\).
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (i), left composition gives \(A\circ W\equiv_{A[r]}A\), so use
+\(A\) itself as witness. For (ii), \(A\) again suffices if
+\(A[r]\le k\). Otherwise the same congruence holds past \(k\),
+so the given witness works unchanged.
+
+For (iii), let \(D\) witness the hypothesis. Take \(D'=(D*T)\circ E\).
+Using \(D\equiv_k E\circ W\) and the composition law gives
+\[
+ D'\equiv_k \bigl((E\circ W)*T\bigr)\circ E
+   =\bigl(E*(W*T)\bigr)\circ E=E\circ(W*T).
+\]
+Since \(z<r\), we have \(E[W[z]]=D[z]\). Therefore
+\[
+ D'[W[z]]=(D*T)[D[z]]=D[T[z]]\le D[r]\le k .\qedhere
+\]
+\end{proof}
+
+Taking \(T=j\) advances \(W\) by one. Four such steps give a useful
+way of turning a bound at input \(2\) into one at input \(16\).
+The first two columns specify the hypothesis
+\(\mathcal R(E\circ W,r,k)\) at each step.
+\[
+\begin{array}{cc@{\qquad}cc}
+\toprule
+W&r&\text{choice of }z&\text{next input }W[z]\\
+\midrule
+9&2&1&2\\
+10&2&1&2\\
+11&2&1&4\\
+12&4&2&4\\
+\bottomrule
+\end{array}
+\]
+In every row \(z<r\) and \(j[z]\le r\). We can start at any row in
+the display. We finish with \(\mathcal R(E\circ13,4,k)\), so reading
+at \(2<4\) gives
+\begin{equation}\label{grid:finish}
+ E[16]=E[13[2]]<k .
+\end{equation}
+This explains the last step of the calculation. Stopping at row 12
+would yield only \(E[12[3]]=E[5]<k\).
+
+\subsection{Two comparisons for rows seven and nine}\label{grid:nine}
+Assume \(j[16]<s\), so \(K<s\). We claim that
+\[
+ 9[16]<8[16]\le7[4]\le7[\mu]<\sigma<K .
+\]
+First, \(j\circ j\equiv_3 3\) since \(j*2\equiv_{17}12\).
+Applying row 6 on the left gives \(7\circ7\equiv_\sigma 6*3\).
+Now \(6[1]=3[1]=3\), so \((6*3)[3]=6[3]=\sigma\).
+The reading at 2 is strictly smaller and therefore transfers, giving
+\(7[\mu]=(6*3)[2]<\sigma\). Also \(8[16]\le8[\mu]=7[4]\), as
+\(\mu\ge17\). It remains to prove the first strict inequality.
+
+Put \(k=8[16]<s\). We seek a representative of \(9\circ11\) with
+reading at 2 at most \(k\). The starting point is
+\(j*4=(j*3)*2\equiv_{16}14*2\), or equivalently
+\(j\circ3\equiv_{16}14\circ j\) after subtracting one.
+Composing on the left by 8 gives
+\[
+ 8\circ j\circ3\equiv_k8\circ14\circ j .
+\]
+The right side reads \(8[14[j[2]]]=8[16]=k\) at 2.
+To transform the left side, use \(9\equiv_3 j\) and
+\(9[3],10[3]\ge\mu\) to obtain
+\[
+ 8*2=9*9\equiv_\mu10,\qquad
+ 8*3=(8*2)*9\equiv_\mu10*9\equiv_\mu11 .
+\]
+Since \(9[\mu]=9[8[4]]=8[K]\ge k\), we get
+\[
+ 8\circ j\circ3=9\circ8\circ3
+   =9\circ(8*3)\circ8\equiv_k9\circ11\circ8 .
+\]
+The last factor 8 is zero modulo \(2^2\). Rule (ii) removes it
+and yields \(\mathcal R(9\circ11,2,k)\). The last two steps of
+the preceding display of representatives give \(9[16]<k\)
+by \eqref{grid:finish}.
+
+\subsection{Six copies of nine}\label{grid:word}
+
+We now follow the beginning of the fixed word in evaluation order.
+The recurrence folds the first five copies of 15 from zero to
+\(Z=14*5\). Write
+\[
+ X_1=U=Z*9,\qquad X_{i+1}=X_i*9\quad(1\le i\le5),\qquad
+ V=X_5,\quad Q=X_6,\quad G=Q*6 .
+\]
+At order seven, the five copies of 15 give \(15,112,127,0,15\).
+The next table records one useful product per row. The last
+column gives the exact readings in the ambient order.
+\[
+\begin{array}{c@{\qquad}rrrr}
+\toprule
+ A & A\bmod128 & b & A*_7 b & v_7(A*_7 b)\\
+\midrule
+ Z&15&4&64&6\\
+ X_1=U&16&4&20&2\\
+ X_2&25&2&124&2\\
+ X_3&26&2&124&2\\
+ X_4&27&2&96&5\\
+ X_5=V&28&4&32&5\\
+ X_6=Q&93&2&96&5\\
+\bottomrule
+\end{array}
+\]
+For \(Z\), columns 1 and 2 also give \(Z[0]=4\), \(Z[1]=5\).
+In particular \(v(U)=Z[0]=4\), and intertwining with row 9 gives
+\(U[4]=5\) and \(U[5]=6\).
+
+\begin{lemma}[The two readings of \(Q\)]\label[lemma]{grid:sixes}
+With the above notation,
+\[
+ \begin{gathered}
+ Q[1]=5,\qquad U[6]=14[5[16]]\prec V[4]\le V[16]\prec Q[2],\\
+ V[5]=X_4[2]=X_3[2]=X_2[2]=U[\mu],\\
+ v(G)=5,\qquad G[5]=Q[3].
+ \end{gathered}
+\]
+In particular, if \(R_{14}=14[K]<s\), then \(R_{14}<Q[2]\le G[5]\).
+\end{lemma}
+
+\begin{proof}
+The table gives \(Q[1]=5\), and intertwining gives
+\[
+ U[6]=U[Z[2]]=Z[9[2]]=Z[\mu]=Z[14[16]]=14[5[16]].
+\]
+Set \(M=U[\mu]\). Since \(U[2]=2\), we get \(X_2[2]=M\).
+Using \(9[1]=2\) and \(X_2[1]=X_3[1]=2\) gives
+\(X_3[2]=X_4[2]=M\), and \(X_4[1]=5\) gives \(V[5]=M\).
+
+The point of these equalities is that the three rows \(X_2,X_3,X_4\)
+all send input 3 to at least \(M\). Since \(9\equiv_3 U*j\), we may
+replace the next multiplier 9 by \(U*j\) in each of those rows,
+retaining agreement modulo \(2^M\). Starting with \(X_2=U*9\), left
+distributivity then gives
+\[
+ X_3\equiv_M (U*9)*(U*j)=U*10,\qquad
+ X_4\equiv_M U*11,\qquad V\equiv_M U*12 .
+\]
+
+For the first strict comparison suppose \(k=V[4]<s\) and
+\(k\le U[6]\le M\). Because \(U\equiv_4 0\), we have
+\[
+ V\equiv_k V\circ U\equiv_k(U*12)\circ U=U\circ12 .
+\]
+Thus \(V\) witnesses \(\mathcal R(U\circ12,4,k)\). By
+\eqref{grid:finish}, \(U[16]<k\), contradicting \(k\le U[6]\).
+For the second, suppose \(k=Q[2]<s\). We have \(V\equiv_2 0\)
+from the table. Rule (i) gives \(\mathcal R(Q\circ V,2,k)\).
+Since \(Q\circ V=V\circ9\), the full four steps give \(V[16]<k\).
+If either comparison reaches the cap on the right, its weak form
+holds automatically.
+
+Finally \(v(G)=Q[1]=5\) and \(G[5]=G[Q[1]]=Q[6[1]]=Q[3]\).
+Since \(5[3]=K\), we have \(K<5[16]\) when \(14[K]<s\).
+Strict increase from a visible reading gives \(14[K]<14[5[16]]\),
+even if the right side reaches the cap. The asserted lower bound follows.
+\end{proof}
+
+\clearpage
+
+% ------------------------------------------------------------------------
+\section{Separating the two iterates}\label[appendix]{app:adjacent}
+
+The two inputs to the triple iterate differ by just one. We need room
+between the outputs both for the first successful trial and for the time
+spent getting there. The useful intermediate indices come from applying
+several consecutive rows to a \emph{single} input, \(K=j[4]\).
+Write \(R_i=J_i[K]\), where \(J_i\) is row \(i\) and \(j=J_1\).
+
+\begin{proposition}\label[proposition]{adj:chain}
+In a single table of order \(s\) with \(j^3[16]<s\),
+\[
+  \boxed{j^3[15]<R_8\le R_9\le\cdots\le R_{14}\le R_{15}<j^3[16].}
+\]
+\end{proposition}
+
+We prove the right inequality first. It will ensure that none of the
+intermediate \(R_i\) have reached the cap. The left inequality needs
+an extra ingredient, a test that rules out a proposed representative
+by inspecting one binary digit.
+
+\subsection{Descending from row one to row six}
+
+Put \(H=j[16]\) and \(L=j[H]\). We have \(16\le H\le L\le j[L]<s\),
+so the small readings of \cref{app:grid} apply. We repeatedly use the
+successor rule
+\begin{equation}\label{adj:next}
+   J_{i+1}[J_i[x]]=J_i[j[x]].
+\end{equation}
+For example, substituting \(x=2\) and \(i=1,2,3\) in turn gives
+\(2[4]=3[4]=4[4]=K\), since the first three rows all send \(2\)
+to \(4\). Other useful consequences are
+\[
+  5[3]=K,\qquad 3[6]=2[8]=j[8],\qquad 4[5]=3[8].
+\]
+Here we used \(4[2]=3\), \(2[3]=6\), \(3[3]=5\) and \(j[3]=8\).
+
+We claim the following bounds, which only need \(H<s\).
+\begin{equation}\label{adj:descent}
+ \begin{gathered}
+   17\le\mu<\tau<\sigma<K<H,\qquad 7[\mu]<\sigma,\\
+   6[4[6]]<5[10]<5[\mu]<4[16]<3[16]<2[16]<H .
+ \end{gathered}
+\end{equation}
+The first line follows from \cref{app:grid}, since
+\(\mu=7[2]\), \(\tau=7[3]=6[2]\), \(\sigma=6[3]=5[2]\)
+and \(K=5[3]<s\). For the second line we work from right to left.
+The changes of representative follow the arguments of hzyhhzy for
+rows near \(16\).
+
+\paragraph{Rows two and three.}
+Use the same two auxiliary rows for both comparisons. Put
+\(M=j*2\) and \(N=j*M\). Left distributivity gives
+\[
+   M=2*2=3*3,\qquad N=2*M=3*M .
+\]
+As \(M\equiv_{17}12\), we have \(v(M)=2\), \(M[2]=4\) and
+\((M*j)[2]=13[2]=16\). Hence \(v(N)=4\), \(N[2]=2\) and
+\(N[4]=N[j[2]]=j[M[2]]=K\). For \(i=1,2,3\) we can now replace a
+reading at \(16\) by one at \(4\),
+\[
+  J_i[16]=(J_i*(M*j))[4]=(N*J_{i+1})[4].
+\]
+For \(i=2,3\) take \(a=N*J_i\), so that \(a[2]=N[4]=K>4\).
+Whenever \(a[4]<s\), strict increase gives
+\[
+   (a*j)[4]<(a*j)[a[2]]=a[4].
+\]
+As \(N*j\equiv_4 j\), the left side is unchanged on replacing
+\(a*j\) by \(a*(N*j)=N*J_{i+1}\). Indeed, the agreement holds
+up to \(a[4]\), strictly above the reading in question. Starting at
+\((N*2)[4]=H<s\) gives \(2[16]<H\), then \(3[16]<2[16]\).
+
+\paragraph{Rows four and five.}
+The congruence \(14\equiv_{16}j*3\) from \cref{app:grid} gives
+\[
+   J_i*14\equiv_{J_i[16]} J_{i+1}*(J_i*3).
+\]
+For \(i=3\) this says \(F=3*14\equiv_{3[16]}4*M\).
+Now \((4*M)[3]=4[M[2]]=K<3[16]\), whence \(F[3]=K\).
+Also \(F[K]=3[14[4]]=3[16]\). It follows that
+\[
+  (F*5)[3]<(F*5)[K]=F[5[3]]=3[16].
+\]
+On the left we may replace \(F*5\) by
+\((4*M)*5=4*(M*j)\), which sends \(3=4[2]\) to \(4[16]\).
+
+For \(i=4\) we first check \((4*3)[2]\ge\mu\).
+Since \(5\equiv_2 j\) and both \(5[2]\) and \(6[2]\) exceed \(\mu\),
+\[
+  4*2=5*5\equiv_\mu 6,\qquad
+  4*3=(4*2)*5\equiv_\mu 6*5\equiv_\mu 7.
+\]
+A reading below \(\mu\) at \(2\) would therefore equal \(7[2]=\mu\).
+Next, \(5[2]<K\), so
+\[
+ (4*14)[5[2]]<(4*14)[K]=4[16].
+\]
+The left side transfers to \((5*(4*3))[5[2]]=5[(4*3)[2]]\).
+It is at least \(5[\mu]\), which in turn exceeds \(5[10]\) since
+\(\mu\ge17\) and \(4[16]<s\).
+
+\paragraph{Row six.}
+Applying row \(5\) to \(j\circ j\equiv_3 3\) gives
+\(6\circ6\equiv_K 5*3\). As \((5*3)[3]=5[3]=K\), we can
+read at \(2\) to get \(6[4]\le 6[6[2]]<K\).
+Now \(5*5=4*2\), hence \((5*5)[4]=4[2[3]]=4[6]\).
+Using \((j*5)[3]=10\) from \cref{app:grid}, we obtain
+\[
+ \begin{aligned}
+  6[4[6]]&=(6*(5*5))[6[4]]=(5*(j*5))[6[4]]\\
+          &<(5*(j*5))[K]=5[10].
+ \end{aligned}
+\]
+The last output is below the cap by the previous paragraph.
+This proves \eqref{adj:descent}.
+
+\subsection{Fitting the intermediate indices under the cap}
+
+The low readings give
+\[
+  8[4]=9[2]=10[2]=11[2]=12[4]=13[4]=14[16]=\mu .
+\]
+Also \(9[4]=8[8]\le 8[\mu]=7[4]\le 7[\mu]<K\).
+For \(i=9,10\), \(J_{i+1}[4]\le J_{i+1}[\mu]=J_i[4]\).
+Together with \(14[4]=16\), this proves \(J_i[4]\le K\) for
+\(8\le i\le14\). Applying \(J_{i+1}\) yields
+\[
+ R_i=J_i[j[4]]=J_{i+1}[J_i[4]]\le R_{i+1}.
+\]
+
+To see why even the last index is below \(j^3[16]\), compare the
+actions at \(H\) and \(L\). First note that
+\begin{equation}\label{adj:iter}
+ J_i[j^m[x]]=j^{m+1}[x]\qquad(i\ge1,\ m\ge i-1).
+\end{equation}
+Induct on \(i\) using \eqref{adj:next} to take one iterate out
+of the argument. Thus \(2[H]=L\). For \(2\le i\le5\) we have
+\(J_i[16]\le H\) by \eqref{adj:descent}, so
+\[
+ J_{i+1}[H]\ge J_{i+1}[J_i[16]]=J_i[H].
+\]
+The step to row seven uses a larger input,
+\[
+  6[K]=5[8]\le 5[\mu]<H,\qquad
+  7[H]\ge 7[6[K]]=6[j[K]]=j^2[K]\ge L.
+\]
+Here \(j[K]=j^5[0]\), so \eqref{adj:iter} applies, and \(K>16\).
+Finally \(7[\mu]<K\) gives
+\[
+ R_8\ge 8[7[\mu]]=7[j[\mu]]\ge 7[H]\ge L .
+\]
+Since \(K<H\), the chain of the \(R_i\) gives \(J_i[H]\ge L\)
+for the remaining rows up to \(14\). At input \(L\) we therefore
+obtain the reverse inequality,
+\[
+ J_{i+1}[L]\le J_{i+1}[J_i[H]]=J_i[L]\qquad (3\le i\le14).
+\]
+In particular \(15[L]\le 3[L]=j^3[16]<s\).
+As \(K<L\), we have \(R_{15}<j^3[16]\).
+We record some consequences for the calculation of the fixed word.
+Each equality below follows from \eqref{adj:next}.
+\begin{equation}\label{adj:upper}
+ \begin{gathered}
+  6[K]<H,\qquad J_i[H]\ge L\quad(3\le i\le14),\\
+  9[\mu]=R_8\ge L,\qquad 14[\mu]=R_{13},\\
+  r=14[H]=15[\mu]<R_{15}<j^3[16].
+ \end{gathered}
+\end{equation}
+
+\subsection{How one zero bit rules out a representative}
+
+If two rows agree on their lowest \(k\) bits, an action value below
+\(k\) is the same for both. What if one value is exactly \(k\)?
+The other row can give a higher value, but this forces a whole string
+of ones in its binary expansion. We use the representative argument
+of Beren and AstraMath in the following form.
+
+\begin{lemma}\label[lemma]{adj:clear}
+Suppose row \(A\) has bit \(h\) equal to zero, counting from bit zero,
+and \(h<A[z]<s\). Then \(\mathcal R(A,z,k)\) implies \(h<k\).
+\end{lemma}
+
+\begin{proof}
+Suppose \(k\le h\). By the definition of a representative, take
+\(D\equiv_k A\) with \(D[z]\le k\). A value below \(k\) would
+transfer to \(A\), so \(D[z]=k\). Write \(y=A[z]\).
+We show that bits \(k,\ldots,y-1\) of \(A\) are all ones.
+
+First, if \(D[z]=k<s\), then bit \(k\) of \(D\) is zero. Indeed,
+in the table of order \(k+1\) the product \(D*2^z\) is \(2^k\).
+This nonzero value strictly exceeds the reduced row index.
+Consequently \(d_k=A\bmod 2^k=D\bmod 2^{k+1}\) has \(d_k[z]=k\).
+
+Now set \(d_t=A\bmod 2^t\). Assume \(d_t[z]=t\) for \(k\le t<y\).
+If bit \(t\) of \(A\) were zero, agreement up to \(t+1\) would give
+\(A[z]=t\). Thus \(d_{t+1}=2^t+d_t\). We claim that
+\(d_{t+1}[z]=t+1\).
+
+To check the claim, work at order \(t+2\le s\). Row \(2^t\) takes
+the values \(2^t+1,\ldots,2^{t+1}\) at columns \(1,\ldots,2^t\).
+Indeed, each intervening row \(u\) strictly between \(2^t\) and
+\(2^{t+1}\) has period at most \(2^{t+1}-u<2^t\) at order \(t+1\).
+Its period is a power of two and at most doubles at the next order.
+It therefore divides \(2^t\), and the recurrence advances by one
+since \(u*(2^t+1)=u*1\).
+The last column gives \((2^t)[t]=t+1\), and column \(d_t+1\)
+gives \(2^t\circ d_t=2^t+d_t\) by the definition of composition.
+Hence \(d_{t+1}[z]=(2^t)[d_t[z]]=t+1\) at this order and therefore
+also at order \(s\). The induction forces bit \(h\) to be one,
+a contradiction.
+\end{proof}
+
+A zero bit can also be moved to a desired position. If \(a\) has bit
+\(t\) equal to zero and \(P[t]=h<s\), then \(P*a\) has bit \(h\)
+equal to zero. To see this, replace \(a\) by \(d=a\bmod 2^{t+1}<2^t\).
+The product is unchanged modulo \(2^{h+1}\) because \(P[t+1]>h\).
+At order \(h+1\), column \(2^t\) of row \(P\) has value \(2^h\).
+The period, a power of two, cannot divide \(2^t\), so it exceeds
+\(2^t\). The strictly increasing part of this row gives \(P*d<2^h\)
+at that order, as required.
+
+In particular, row \(15\) has a zero at bit \(15\) and \(15[8]=16\).
+Thus if \(P[16]<s\), row \(P*15\) has a zero at bit \(P[15]\)
+and sends \(P[8]\) to \(P[16]\). By \cref{adj:clear},
+\begin{equation}\label{adj:test}
+ \mathcal R(P*15,P[8],k)\quad\Longrightarrow\quad P[15]<k .
+\end{equation}
+
+\subsection{The strict lower inequality}
+
+Put \(h=j[15]\) and \(b=3[8]=4[5]\). We will prove
+\begin{equation}\label{adj:two}
+             h<b,\qquad 3[h]<j[b].
+\end{equation}
+The second comparison is the one needed below. The first shows the
+same idea with one fewer composition. We apply \eqref{adj:test} twice,
+using the following choices. Row \(0\) acts as the identity.
+\[
+\begin{array}{c@{\qquad}ccccc}
+\toprule
+ &P & E & k=E[b] & c=E[4] & P*j\\
+\midrule
+\text{First comparison} & j & 0 & b & 4 & 2\\
+\text{Second comparison} & 3\circ j & j & j[b] & K & 3*2\\
+\bottomrule
+\end{array}
+\]
+In both cases \(P[16]<s\). For the second this follows from
+\(3[H]\le3[L]=j^3[16]\).
+The row identities \(3\circ2=2\circ j=j\circ j\) follow from
+\((a*b)\circ a=a\circ b\). They give, in both lines,
+\[
+ P\circ j=E\circ3\circ2 .
+\]
+For the second line, use \(3\circ j\circ j=3\circ2\circ j
+=j\circ j\circ j\). It matters here that we have equal rows, as
+we will use them as left factors.
+
+Suppose \(k\le P[15]\). We can then use both \(j*3\equiv_{16}14\)
+and \(2*3\equiv_8 15\) to obtain a representative. Indeed,
+\[
+ P*14\equiv_{P[16]}P*(j*3)
+       =E*(3*(2*3))\equiv_k E*(3*15).
+\]
+The first agreement holds through \(k\), and the second uses
+\(E[3[8]]=k\). Put \(A=E*(3*15)\), \(D=A*(P*j)\).
+Multiplying on the right by \(P*j\) gives
+\(D\equiv_k P*15\), since \(15=14*j\).
+
+To read \(D\), use
+\[
+   (3*15)[4]=3[6]=j[8],\qquad (3*15)[K]=3[8]=b.
+\]
+These follow from \(3[2]=4\), \(3[4]=K\) and the small readings
+of row \(15\). Hence
+\[
+   A[c]=E[j[8]]=P[8],\qquad A[E[K]]=k,\qquad (P*j)[c]=E[K].
+\]
+For the second line of the table the first equality uses
+\(3[j[8]]=j^2[8]\), and the last uses
+\((3*2)[K]=3[K]=j[K]\), both by \eqref{adj:iter}.
+It follows that
+\[
+   D[P[8]]=D[A[c]]=A[(P*j)[c]]=k.
+\]
+This is the representative in \eqref{adj:test}, contradicting
+\(k\le P[15]\) and proving \eqref{adj:two}.
+
+It remains to pass from this strict comparison to \(R_8\).
+Since \(j[5]\le j[8]=3[6]\le b\),
+\[
+  5[b]=4[j[5]]\le4[b]=3[j[8]]=j^2[8]\le j[b].
+\]
+Also \(3[h]<j[b]\le j[3[15]]\). The successor rule gives
+\[
+ \begin{aligned}
+  j^3[15]&=3[j^2[15]]=4[3[h]]\le4[j[3[15]]]\\
+         &=5[4[3[15]]]=5[3[h]]\prec 5[j[b]].
+ \end{aligned}
+\]
+The end comparison is strict even if \(5[j[b]]=s\), because
+\(j^3[15]<s\). Finally \eqref{adj:descent} gives
+\(6[b]\le6[4[6]]<H\le j[\mu]\). We conclude
+\[
+ \begin{aligned}
+ j^3[15]&<5[j[b]]=6[5[b]]\le6[j[b]]=7[6[b]]\\
+        &\le7[j[\mu]]=8[7[\mu]]\le8[K]=R_8.
+ \end{aligned}
+\]
+This completes the proof of \cref{adj:chain}.
+
+\clearpage
+
+% ------------------------------------------------------------------------
+\section{Why the long prefix disappears}\label[appendix]{app:cut}
+
+The trial stack grows with the width.  Yet for $7\le k\le R_{15}$
+we can predict its value modulo $2^k$ from just the last sixteen
+labels in evaluation order.
+The reason is that a particular stretch of the stack sends \emph{every}
+incoming value to zero modulo $2^k$.  We first find a stretch that works
+modulo $64$.  Six further labels then raise the number of vanishing bits
+from six to at least $\min(s,R_{15}+1)$.
+
+\subsection{Where to cut the stack}
+
+Read the stack top first, writing $a^m$ for a run of $m$ copies of
+label $a$.  Starting with $[3,2]$, the refill prepends $a$ copies of
+$b$ for each successive pair
+\[
+  (3,6),\ (6,9),\ (9,15),\ (15,24),\ (24,39),\ (39,63),\ (63,102),\ldots
+\]
+as long as $b<W$.  Once $W>102$, the stack therefore has the form
+$uEP$, where
+\begin{align*}
+  L &= [102]\,63^{39}\,39^{24}\,24^{13},\\
+  E &= L\,24^2\,15^4,\\
+  P &= 15^5\,9^6\,6^3\,[3,2].
+\end{align*}
+We have split the fifteen copies of $24$ into $13+2$ and the nine
+copies of $15$ into $4+5$.  Only one copy of $102$ is needed in $L$.
+All earlier labels, including the extra copy from the final turn, go
+into $u$.  In particular this decomposition works at $W=5\cdot 2^k$
+for $k\ge 7$.
+
+\begin{lemma}\label[lemma]{cut:reset}
+In the ordinary table of order $s\ge 9$, let $K=j[4]$ and $c=R_{15}=15[K]$.
+For every accumulator $x$,
+\begin{equation}\label{cut:valuation}
+    v\bigl(F_s(x,E)\bigr)\ge \min(s,c+1).
+\end{equation}
+Consequently, for arbitrary words $u,p$ and $k\le\min(s,c+1)$,
+\begin{equation}\label{cut:projection}
+    F_k(0,uEp)=F_s(0,p)\bmod 2^k.
+\end{equation}
+\end{lemma}
+
+Indeed, take $x=F_s(0,u)$ in \eqref{cut:valuation} and project to
+order $k$.  This gives $F_k(0,uE)=0$, so the rest of the fold starts
+at zero.  Projecting the fold of $p$ gives \eqref{cut:projection}.
+We now prove the valuation bound.
+
+\subsection{The first six bits}
+
+Work temporarily in the table of width $64$.  The first label sends
+$x$ to an even value $y=x*102$, by projection to order one.  The next
+label sends every such $y$ to the \emph{same} value, $63$.  To see
+this, put $z=y*63$.  The row recurrence gives
+\[
+   z*(y+1)=y*64=0.
+\]
+The period of row $z$ divides the odd number $y+1$ and is a power of
+two.  It must be one, so $z*1=0$, forcing $z=63$.
+
+The rest of $L$ can be checked using just three short orbits.
+Each arrow multiplies the current value on the right by the given
+label.  The first line counts the $38$ copies left after the first $63$.
+\begin{center}
+\begin{tabular}{@{}crlc@{}}
+\toprule
+Label & Copies left & Orbit in the table of width $64$ & End value\\
+\midrule
+$63$ & $38$ & $63\to 0\to 63$ & $63$\\
+$39$ & $24$ & $63\to 0\to 39\to 56\to 63$ & $63$\\
+$24$ & $13$ & $63\to 0\to 24\to 32\to 56\to 0$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the last line the first step reaches zero and the remaining twelve
+steps go three times around a cycle of length four.  Thus $F_6(x,L)=0$.
+Returning to order $s$, projection shows that
+\[
+   \lambda=F_s(x,L)\qquad\text{satisfies}\qquad v(\lambda)\ge 6.
+\]
+
+\subsection{The last six labels of the discarded prefix}
+
+We will need the row comparison
+\begin{equation}\label{cut:comparison}
+   24[5]\ge 15[K]=c.
+\end{equation}
+To see why this is the right comparison, write $y=\lambda*24$ and
+$z=y*24$ for the results of the next two steps.  The small readings
+are $24[3]=5$, $15[0]=4$ and $15[4]=8$.  Since $\lambda$ fixes both
+$3$ and $5$, the law $(a*b)[a[i]]=a[b[i]]$ gives
+\[
+   y[3]=\lambda[24[3]]=5,\qquad
+   y[5]=\lambda[24[5]].
+\]
+Applying the same law again, and using $v(24)=3$, yields
+\[
+   v(z)=y[3]=5,\qquad
+   z[5]=z[y[3]]=y[24[3]]=y[5]\ge 24[5]\ge c.
+\]
+The large number is now a reading of row $z$.  The four copies of
+$15$ turn it into a bound on the valuation of the accumulator itself.
+
+Let $h_1=z*15$ and $h_{i+1}=h_i*15$.  Row $z$ fixes $0$ and $4$, so
+\[
+   h_1[0]=z[15[0]]=4,\qquad h_1[4]=z[15[4]]=z[8].
+\]
+As $15$ is odd, $v(h_2)=h_1[0]=4$.  Also
+$h_2[4]=h_2[h_1[0]]=h_1[15[0]]=h_1[4]$.
+Now $h_2$ fixes $0$, giving
+\[
+   v\bigl(F_s(x,E)\bigr)=v(h_4)=h_3[0]=h_2[4]=h_1[4]=z[8].
+\]
+If $z[5]=s$ then $z[8]=s$.  Otherwise $z[8]>z[5]\ge c$.
+This gives \eqref{cut:valuation} in both cases, subject only to
+\eqref{cut:comparison}.
+
+\subsection{Comparing the two rows}
+
+Here is the calculation of \eqref{cut:comparison}.  Write
+\begin{equation}\label{cut:successor}
+    (a+1)[a[i]]=a[j[i]]
+\end{equation}
+for the successor rule.  We use $j[1]=2$, $j[2]=4$, $j[3]=8$,
+$14[2]=8$, the three small readings above, and the following entries.
+All are below nine, so evaluating the recurrence at order nine suffices
+by projection.  Empty cells are unused.
+\begin{center}
+\begin{tabular}{@{}c*{13}{c}@{}}
+\toprule
+$a$ & 17 & 18 & 19 & 20 & 21 & 22 & 23 & 24 & 25 & 26 & 27 & 28 & 29\\
+\midrule
+$a[1]$ & & & & & 3 & 3 & 5 & & 2 & 2 & 5 & & 5\\
+$a[2]$ & 5 & 5 & 5 & 3 & & & & 2 & & & & 5 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+First, \eqref{cut:successor} with $a=15$ and $i=4$ gives
+$c=16[8]$.  Applying it with $a=16$ and $i=3$ also gives
+$16[8]=17[3]$, since $v(16)=4$.
+
+The idea is to compare row $16*14$ with row $30$.  If row $16$
+simply added $16$ to its column index, the two rows would coincide.
+It suffices to prove agreement in enough low bits to read the action
+at index $2$.  For the required precision put $t=29[2]=30[5]$.
+The table above and \eqref{cut:successor} give the chain
+\begin{align*}
+ t=29[2]&\le 28[4]\le 27[2]=26[2]=25[2]=24[4]\\
+         &\le 24[5]=23[2]\le 22[2]\le 21[2]\le 20[4]\\
+         &\le 19[4]\le 18[4]\le 17[4].
+\end{align*}
+For instance, the first two inequalities use
+$29[2]\le29[5]=28[4]$ and $28[4]\le28[5]=27[2]$.
+The same calculation with the indicated index $1$ or $2$ in each
+column gives the other comparisons.  In particular
+$t\le24[5]$ and $t\le a[4]$ for every $17\le a\le29$.
+
+For $1\le i\le14$ we claim that $16*i\equiv_t 16+i$.
+The first step is exact, since $16*1=17$.  For $1\le i<14$,
+\[
+  16*(i+1)=(16*i)*17
+       \equiv_t (16+i)*17
+       \equiv_t (16+i)*1=16+i+1 .
+\]
+The first congruence is the induction hypothesis.  The second
+transports $17\equiv_4 1$ through row $16+i$, which gives agreement
+through $(16+i)[4]\ge t$.
+
+If $30[2]=s$, then $t=30[5]=s$ and $c\le t$ follows immediately.
+Otherwise $30[2]<30[5]=t$.  The congruence at $i=14$ therefore allows
+us to read $30[2]$ exactly in row $16*14$.  Since $16[2]=2$,
+\[
+  30[2]=(16*14)[2]=16[14[2]]=16[8]=c.
+\]
+Again $c\le t\le24[5]$.  This proves \eqref{cut:comparison} and
+completes the proof of \cref{cut:reset}.
+
+\paragraph{Two uses of the same cut.}
+For $W=5\cdot2^k$ with $k\ge 7$, first project the actual fold to
+the ordinary table of order $k$.  Taking $p=P$ in
+\eqref{cut:projection} gives the projected answer.  In particular,
+if $6\le\theta=v(F_s(0,P))<s$ and $\theta\le c$, the answer modulo
+$2^{\theta+1}$ at $k=\theta+1$ is exactly $2^\theta$.
+At an earlier exponent $7\le k\le\theta$ the projection is zero,
+which leaves the actual outcome undecided.  Taking instead
+$p=15^5\,9^6\,[6]$ gives the projected accumulator just after the
+first $6$.  This earlier point in the calculation is what allows us
+to rule out hidden successes through $k=R_{14}$ in \cref{app:mixed}.
+
+\clearpage
+
+% ------------------------------------------------------------------------
+\section{Ruling out hidden successes}\label[appendix]{app:mixed}
+
+Suppose that the answer at width $W=5D$, where $D=2^k$, projects
+to zero at width $D$. It could still be any of $D,2D,3D,4D$.
+To distinguish these cases, stop the calculation three labels early.
+At that point we can locate the accumulator exactly within its block
+of length $D$. The same three labels then take all five possible
+accumulators to zero.
+
+\subsection{Where to stop the calculation}
+
+Take $7\le k\le R_{14}$. Recall the three consecutive copies of the
+label $6$ in the fixed word. After the first one, the mixed accumulator
+projects to $g=G\bmod D$ by the cutoff argument. In this paragraph
+write $*_k$ for the ordinary product at width $D$ and $x[t]_k$ for
+its action. Since $v(G)=5$ and $G[5]>R_{14}$ in the ambient table,
+\[
+   v_k(g)=5,\qquad g[4]_k=4,\qquad g[5]_k=k.
+\]
+Thus $32\mid g$ and $g*_k32=0$. In fact row $g$ simply counts up
+to this zero.
+
+To see why, fix $1\le i<32$. As $v_k(i)\le4$, the action of $i$
+moves its valuation upwards and then increases strictly until reaching
+the cap. So $i[4]_k\ge5$. Intertwining gives
+\[
+   (g*_k i)[4]_k=(g*_k i)[g[4]_k]_k
+                =g[i[4]_k]_k=k.
+\]
+Hence row $g*_k i$ vanishes at column $16$. Its period divides $16$
+and therefore divides $g$. Reading that row at column $g+1$ is the
+same as reading it at column~$1$. By the row recurrence,
+\[
+     g*_k(i+1)=(g*_k i)*_k(g+1)=((g*_k i)+1)\bmod D.
+\]
+Starting at column one gives $g*_k i=(g+i)\bmod D$ through column
+$32$. The zero there forces $g=D-32$, so $g*_k6=D-26$.
+Consequently the \emph{actual} accumulator $h$ after the second
+six satisfies $h\bmod D=D-26$. The remaining labels are $6,3,2$.
+
+\begin{lemma}\label[lemma]{mixed:short}
+Let $k\ge6$, $D=2^k$ and $W=5D$. For the product $\star$ at width
+$W$, if $0\le h<W$ and $h\bmod D=D-26$, then
+\[
+ h\star6=W-8,\qquad
+ (h\star6)\star3=W-5,\qquad
+ ((h\star6)\star3)\star2=0.
+\]
+\end{lemma}
+
+\subsection{One calculation for each possible lift}
+
+Write $\langle i,r\rangle$ for $(iD-r)\bmod W$. For $1\le i\le5$,
+this denotes the point $r$ places back from the end of block $i$,
+with $\langle5,0\rangle=0$. In this notation $h=\langle i,26\rangle$.
+We will verify just five squares,
+\begin{equation}\label{mixed:squares}
+    \langle i,25\rangle\star\langle i,25\rangle
+        =\langle5,8\rangle
+        \qquad(1\le i\le5).
+\end{equation}
+Here is why they suffice. The small rows at the top of the table
+have the following repeating lists, beginning at column zero.
+\[
+\begin{array}{c@{\qquad}l}
+  W-8 & 0,\ W-7,\ W-6,\ W-5,\ W-4,\ W-3,\ W-2,\ W-1\\
+  W-5 & 0,\ W-4\\
+  W-1 & 0
+\end{array}
+\]
+These lists are included in the computation below. Put
+$u=h+1=\langle i,25\rangle$. Each step along row $h$ multiplies the
+previous entry on the right by $u$. Since $u\equiv7\pmod8$, the
+entries at columns $0$ through $6$, using \eqref{mixed:squares}, are
+\[
+        0,\quad u,\quad W-8,\quad W-1,\quad 0,\quad u,\quad W-8.
+\]
+The last two multiplications of the trial now use column $3$ of
+row $W-8$ and column $2$ of row $W-5$, giving the claimed result.
+
+\subsection{Counting near the ends of the blocks}
+
+To compute the squares, we need only short lists of entries for
+rows near the block ends. There is one complication. When an entry
+is a multiple of $D$, the next step looks up a column in a row
+whose period might itself grow with $D$. We handle these endpoint
+rows directly, starting with $3D$ and $4D$.
+
+For $0<x<2D$ let $x*_{k+1}c$ be the ordinary product at width $2D$.
+Its row period is a power of two strictly less than $2D$, so it
+divides $D$. Define $L(0)=0$ and $L(y)=3D+y$ for $0<y<2D$. Then
+\begin{equation}\label{mixed:translate}
+    (3D+x)\star c=L(x*_{k+1}c)
+        \qquad(0<x<2D).
+\end{equation}
+Descend on $x$ and, within each row, induct on $c$ from column zero.
+If $x*_{k+1}c=0$, the next entry on the left is
+$(3D+x+1)\bmod W=L((x+1)\bmod 2D)$. Otherwise $y=x*_{k+1}c$
+satisfies $x<y<2D$. The next entry on the left is
+\[
+    (3D+y)\star(3D+x+1)
+       =L(y*_{k+1}(3D+x+1))=L(y*_{k+1}(x+1)),
+\]
+using the already translated row $y$ and its period. This proves
+\eqref{mixed:translate}.
+
+In particular, for $3D<z<W$ we have $z\star D=0$, so
+$z\star(\ell D+1)=(z+1)\bmod W$ for every integer $\ell\ge0$.
+Thus for $e=3D$ or $4D$, row $e$ starts at $0$, counts from $e+1$
+through $W-1$, then restarts at $0$. Explicitly, for
+$t=c\bmod(W-e)$,
+\begin{equation}\label{mixed:count}
+      e\star c =
+      \begin{cases}
+        0       & t=0,\\
+        e+t     & t>0.
+      \end{cases}
+\end{equation}
+
+\subsection{A finite calculation independent of the width}
+
+For each block $i$, build rows $\langle i,r\rangle$ in order
+$r=1,2,\ldots$, stopping at $48$ for blocks $5,4,3,2$ and at $25$
+for block~$1$. Process the blocks in that decreasing order.
+Store each row as the list of its entries from column zero up to,
+but excluding, the next zero. A list of length $p$ then answers
+all queries by reducing the column modulo $p$, since the recurrence
+restarts at zero.
+
+We describe the entire calculation so that the finite claims can be
+checked with small integers. Fix $d,M$ such that $D\equiv d\pmod M$.
+To build the list for $x=\langle i,r\rangle$, use the following rules.
+\begin{enumerate}
+\item Begin the list with zero and set $y=\langle i,r-1\rangle$,
+the entry at column one.
+\item If $y=0$, store the list and stop. Otherwise append $y$.
+We must replace $y$ by $y\star(x+1)$, where $x+1=iD+1-r$.
+\item If $y$ is a nonendpoint, fetch its stored list of length $p$.
+Require $p\mid iM$ and replace $y$ by the element at index
+$(id+1-r)\bmod p$, counting from zero. If $y=\ell D$ instead,
+replace it by $\langle m,r-1\rangle$ using the table below.
+Return to step~2.
+\end{enumerate}
+An unavailable lookup or failed divisibility test rejects the
+calculation. All lists here return to zero within $96$ steps.
+Because $p\mid iM$ implies $iD\equiv id\pmod p$, every successful
+list lookup is exact. Induction on the rows and then on their columns
+proves the calculation sound once the endpoint rules used in each
+block are justified. The square test for block $i$ reads the list
+for $\langle i,25\rangle$ at index $(id-25)\bmod p$, again requiring
+$p\mid iM$, and checks that the result is $\langle5,8\rangle$.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Endpoint $y$ & Block being built & Output block $m$\\
+\midrule
+$4D$ & any & $5$\\
+$3D$ & odd $i$ & $4$\\
+$3D$ & even $i$ & $5$\\
+$2D$ & $i=2$ & $5$\\
+$2D$ & $i=1$ & $b\in\{4,5\}$\\
+$D$  & $i=1$ & $a\in\{2,4,5\}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Blocks 5, 4 and 3.}
+Use $d=M=64$. Only the first three endpoint rules occur, all from
+\eqref{mixed:count} with $c=iD-(r-1)$. The square tests pass,
+and the lists for $W-8,W-5,W-1$ are as displayed above. The other
+outputs needed for the next blocks are as follows.
+\begin{center}
+\begin{tabular}{@{}crl@{}}
+\toprule
+Block & Total entries & Additional checks\\
+\midrule
+5 & 333 & All lengths divide $64$.\\
+4 & 490 & All lengths divide $64$.\\
+3 & 491 & Row $\langle3,48\rangle$ has length $96$.\\
+\bottomrule
+\end{tabular}
+\end{center}
+The key to choosing the offset $48$ is a jump in that last row.
+Its entries at columns $33$ and $65$ are respectively
+$\langle4,47\rangle$ and $\langle5,47\rangle$. Starting at $k=6$
+and doubling, $D\bmod192$ alternates between $64$ and $128$.
+Hence $D+1$ and $2D+1$ reduce modulo $96$ to $33$ and $65$ in
+some order. Either lookup moves out of block~3. In blocks $4$ and
+$5$, both columns just give the first positive-column entry,
+since every length divides $64$.
+
+\paragraph{Block 2.}
+Projection gives $((2D)\star(D-48))\bmod D=D-48$. A nonzero
+entry lies strictly above the row index, so the entry must be
+$\langle i,48\rangle$ with $i\in\{3,4,5\}$. The next step uses
+column $2D+1$ of that row. By the preceding checks, the result is
+$\langle b,47\rangle$ with $b\in\{4,5\}$. All further steps up to
+column $D$ simply increment. Thus for this same $b$,
+\begin{equation}\label{mixed:window}
+   (2D)\star(D-t)=\langle b,t\rangle \qquad(0\le t\le47).
+\end{equation}
+At column $D$ we have either $4D$ or zero. From $4D$, the row
+counts up to zero over the next $D$ steps. From zero it repeats
+the first $D$ steps, with $b=5$ in \eqref{mixed:window}. Both give
+\[
+   (2D)\star(2D-t)=\langle5,t\rangle \qquad(0\le t\le47).
+\]
+This justifies the fourth endpoint rule independently of $b$.
+Using $d=M=64$ again gives $490$ entries in block~2, all list
+lengths divide $64$, and the square test passes.
+
+\paragraph{Block 1.}
+In the same way $D\star(D-48)=\langle i,48\rangle$ with
+$i\in\{2,3,4,5\}$. Column $D+1$ now increments in block $2$ too.
+It takes the value in block $3$ to block $4$ or $5$. Thus for some
+$a\in\{2,4,5\}$,
+\[
+     D\star(D-t)=\langle a,t\rangle\qquad(0\le t\le47).
+\]
+Together with \eqref{mixed:window} this gives the last two endpoint
+rules. Use $M=192$ and try both residues $d$ and every pair $(a,b)$.
+The square test passes in all twelve cases. The entries counted for
+block~1 alone are
+\begin{center}
+\begin{tabular}{@{}c*{6}{r}@{}}
+\toprule
+$d\ \backslash\ (a,b)$ & $(2,4)$ & $(2,5)$ & $(4,4)$ & $(4,5)$ & $(5,4)$ & $(5,5)$\\
+\midrule
+64  & 240 & 173 & 173 & 173 & 190 & 190\\
+128 & 240 & 153 & 153 & 153 & 190 & 190\\
+\bottomrule
+\end{tabular}
+\end{center}
+This proves \eqref{mixed:squares} for all five lifts and completes
+the proof of \cref{mixed:short}. Every trial with $7\le k\le R_{14}$
+therefore returns the empty stack.
+
+The calculation uses $4\,022$ entries counting the four common
+blocks once. The Lean checker encodes $\langle i,r\rangle$ by
+$64(5-i)+r$, so zero has code zero and the entry at column one
+has code one less than the row. In particular, no stored code
+depends on $D$. The kernel checks the finite calculation in
+\code{Fib16.ShortData}. Its justification uses the endpoint and
+counting arguments in \code{Fib16.Endpoints} and \code{Fib16.Windows},
+with the result assembled in \code{Fib16.Short.vanish}.
+
+% ------------------------------------------------------------------------
+\section{Bounding the fixed word from above}\label[appendix]{app:upper}
+
+The upper bound has to leave room for the work the machine does at
+each width. We will see that the three sixes and the six nines
+can all be handled by comparing rows at a single index, $R_8$.
+The bound this gives is small enough for the time estimate in
+\cref{app:time}.
+
+\begin{proposition}\label[proposition]{upper:bound}
+Suppose $j^3[16]<s$. Let $\theta$ be the valuation of the result of
+folding $15^5\,9^6\,6^3\,[3,2]$ from zero in $A_s$, in the order
+shown. Then
+\[
+   \theta=G[\sigma]\le r<R_{15}, \qquad
+   r=15[\mu]=14[j[16]].
+\]
+\end{proposition}
+
+\begin{proof}
+Recall that $Z=14*5$ is the result after five fifteens by row
+recursion. Extend the numbering of the intermediate rows by putting
+$X_0=Z$ and $X_7=G$. Thus
+\[
+  X_{i+1}=X_i*d_i,\quad
+  d_i=\begin{cases}9&0\le i\le5,\\6&i=6,\end{cases}
+  \qquad X_1=U,\quad X_5=V,\quad X_6=Q.
+\]
+The rows after the next two sixes are $B=G*6$ and $C=B*6$.
+
+\paragraph{The last four labels.}
+By \cref{grid:sixes}, $v(G)=5$, so $G$ fixes 1 and 3.
+From $6[1]=3$ and $6[3]=\sigma$, intertwining gives
+\[
+ B[1]=B[G[1]]=G[3]=3,\qquad
+ B[3]=B[G[3]]=G[\sigma].
+\]
+Consequently $v(C)=B[1]=3$, so $C$ fixes 1.
+Since $3[1]=3$, we obtain
+\[
+ \theta=v((C*3)*2)=(C*3)[C[1]]=C[3]
+        =C[B[1]]=B[3]=G[\sigma].
+\]
+
+\paragraph{A comparison at one index.}
+Put $m=R_8$, $H=j[16]$ and $L=j[H]$. The comparisons in
+\cref{app:adjacent} give
+\[
+ 17\le\mu<\sigma<K<H\le L\le m\le R_{13},
+ \qquad 9[\mu]=m,\quad 14[\mu]=R_{13}.
+\]
+We can therefore start with $\theta\le G[m]$. To work backwards
+through the products, observe that if $d[t]\le m\le A[t]$, then
+\begin{equation}\label{upper:step}
+ (A*d)[m]\le (A*d)[A[t]]=A[d[t]]\le A[m].
+\end{equation}
+The point is that the same $m$ works for every product. Only the
+small auxiliary input $t$ changes.
+
+Choose the inputs as follows.
+\[
+\begin{array}{c@{\qquad}ccccccc}
+\toprule
+ i &0&1&2&3&4&5&6\\
+ X_i & Z&U&X_2&X_3&X_4&V&Q\\
+ d_i & 9&9&9&9&9&9&6\\
+ t_i & 8&6&2&2&2&5&5\\
+\bottomrule
+\end{array}
+\]
+For the first six columns, $d_i[t_i]\le 9[\mu]=m$. In the last
+column, $6[5]\le6[K]<H\le m$ by \cref{adj:upper}.
+For the other inequality, use $14[2]=8$, $Z[2]=6$ and $9[2]=\mu$.
+Starting on the left, we have
+\[
+\begin{aligned}
+ Z[8]&=14[5[2]]=14[\sigma]\ge14[\mu]=R_{13}\ge m,\\
+ U[6]&=Z[\mu]\ge Z[8],\\
+ X_2[2]&=X_3[2]=X_4[2]=V[5]=U[\mu]\ge U[6],\\
+ Q[5]&=Q[V[2]]=V[\mu]\ge V[5].
+\end{aligned}
+\]
+The third line and $V[2]=5$ come from \cref{grid:word,grid:sixes}.
+For example, $U$ fixes 2 because $v(U)=4$. Hence
+$X_2[2]=(U*9)[U[2]]=U[9[2]]=U[\mu]$.
+We now have $m\le X_i[t_i]$ for all seven columns, even if some
+readings have reached the cap.
+
+Applying \eqref{upper:step} seven times gives $G[m]\le Z[m]$.
+One last use of intertwining removes $Z$. By \cref{adj:descent}
+we have $5[\mu]<H$, so
+\[
+ \theta\le Z[m]\le Z[14[\mu]]
+       =14[5[\mu]]\le 14[H]=15[\mu]=r.
+\]
+The last identity between actions follows from $14[16]=\mu$.
+Since $\mu<K$ and $15[K]=R_{15}<s$, we get $r<R_{15}$.
+\end{proof}
+
+% ------------------------------------------------------------------------
+\section{Paying for every transition}\label[appendix]{app:time}
+
+The first successful exponent $k_*$ is at most $r+1$. To convert this
+to a bound on elapsed time, we need to allow for both the width
+$W=5\cdot2^{k_*}$ and the cost of evaluating a stack at that width.
+Write $\psi(x)=x^x$ for $x\ge1$, with superscripts on $\psi$ denoting
+iteration.
+
+\begin{proposition}\label[proposition]{time:bound}
+Under the hypotheses of \cref{upper:bound}, if $k_*\le r+1$, then
+\[
+ (5W)^{5W}\le\psi^2(r)\le\psi^4(r)\le R_{15}<s.
+\]
+\end{proposition}
+
+The first inequality explains the choice of $\psi$. Since
+$r\ge\mu\ge17$,
+\[
+ 5W=25\cdot2^{k_*}\le 50\cdot 2^r
+       \le 4^r\le r^r=\psi(r).
+\]
+Apply $\psi$ once more and use its monotonicity. The same argument
+allows us to replace the 5 in $(5W)^{5W}$ by any positive integer
+$c$ with $10c\le 2^{16}$, since $cW\le 10c\cdot2^r$.
+Also $\psi(x)\ge x$ for $x\ge1$.
+It remains to show that the interval from $15[\mu]$ to $15[K]$
+allows four such iterations. We will first find two iterations
+between $7[2]$ and $7[3]$, then two more between $7[3]$ and $7[4]$.
+The key is to prove both estimates in a form that we can carry
+over to row 15.
+
+\clearpage
+\subsection{From one gap to exponential growth}
+
+We use the finite version of Dougherty's argument
+\cite[Lemma~7.1]{dougherty}. Its starting point is the row
+$E_i=2^i-1$, which sends the consecutive inputs $0,1$ to $i,i+1$.
+This lets us compare a gap near the start of a row with any later gap.
+
+\begin{lemma}\label[lemma]{time:neighbours}
+For $0\le i<s$ we have $E_i[0]=i$ and $E_i[1]=i+1$.
+\end{lemma}
+
+\begin{proof}
+Column one gives $E_i*1=2^i$, proving the first assertion.
+Set $p=2^i$. We claim that in the ordinary table of width $4p$
+the first $p$ positive columns of row $p$ are
+$p+1,p+2,\ldots,2p$.
+
+Indeed, if $p<y<2p$, then at width $2p$ row $y$ has period at most
+$2p-y<p$, since its positive entries increase up to the first zero.
+At width $4p$ its period can at most double. To see this, at each
+multiple of the old period the new entry must be either $0$ or $2p$
+by projection. The first two such positive columns cannot both
+contain $2p$ before the first zero. As the periods are powers of two,
+the new period divides $p$. Hence $y*(p+1)=y*1=y+1$ at width $4p$.
+Starting with $p*1=p+1$, this proves the claim by row recursion.
+
+In particular $p*p=2p$ at order $i+2$. Its valuation $i+1$ lifts
+unchanged to higher orders and projects to the same capped reading
+at order $i+1$. Thus $p[i]=i+1$ in $A_s$. Intertwining gives
+$E_i[1]=E_i[j[0]]=(E_i*1)[E_i[0]]=p[i]$, as required.
+\end{proof}
+
+\begin{lemma}\label[lemma]{time:exponential}
+If a row $Y$ satisfies $Y[0]=1$ and $Y[1]=a$, then
+$Y[t]\ge a^t$ whenever $Y[t]<s$.
+\end{lemma}
+
+\begin{proof}
+For any row $A$ and any $i$ with $A[i+1]<s$, the row $A*E_i$
+maps $A[0],A[1]$ to $A[i],A[i+1]$ by \cref{time:neighbours}.
+A strictly increasing integer function cannot shorten an interval.
+The larger output is below the cap, so
+\[
+ A[i+1]-A[i]\ge A[1]-A[0].
+\]
+In particular, if $A$ fixes zero then summing gives
+$A[u]\ge uA[1]$ whenever $A[u]<s$.
+
+Now set $A=Y*E_i$ for $Y[i+1]<s$. Its valuation
+$Y[v(E_i)]$ is at least $Y[0]=1$, so it fixes zero. It sends
+$1,a$ to $Y[i],Y[i+1]$. The preceding linear estimate therefore
+gives
+\[
+ Y[i+1]=A[a]\ge aA[1]=aY[i].
+\]
+All earlier readings are below the cap if $Y[t]<s$. Induction
+from $Y[0]=1$ proves the result.
+\end{proof}
+
+\subsection{Two powers on each of two intervals}
+
+Let $F$ be any row fixing 0 and 1. Intertwining shows that the
+action of $F*j$ sends
+\[
+  0\longmapsto 1\longmapsto F[2]\longmapsto F[4].
+\]
+Applying \cref{time:exponential} at input $F[2]$ gives
+$\psi(F[2])\le F[4]$ provided $F[4]<s$.
+Row 12 also fixes 0 and 1 and sends $2,4$ to $4,\mu$.
+Using the same argument with $F\circ12$ gives
+$\psi(F[4])\le F[\mu]$ when $F[\mu]<s$. Together these imply
+\begin{equation}\label{time:twice}
+ \psi^2(F[2])\le F[\mu]\qquad\text{if }F[\mu]<s.
+\end{equation}
+
+We want this estimate between consecutive readings of row 7.
+Take $i=2$ or $3$ and put $a=7[i]$, $b=7[i+1]$.
+We will construct a row fixing 0 and 1 that sends $2,a$ to $a,b$.
+Define
+\[
+   L_i=7*E_i,\qquad M_i=L_i*3,\qquad N_i=M_i*1.
+\]
+Here are the readings used in the construction.
+\[
+\begin{array}{c@{\qquad}c@{\qquad}c}
+\toprule
+\text{Row}&\text{Inputs}&\text{Outputs}\\
+\midrule
+ L_i & 0,1,2,3,4 & 0,1,2,a,b\\
+ M_i & 0,1,2 & 2,a,b\\
+ N_i & 0,1,2,a & 0,1,a,b\\
+\bottomrule
+\end{array}
+\]
+Indeed, $v(L_i)\ge7[0]=3$, and $7[0],7[1]$ are $3,4$.
+The first line follows from \cref{time:neighbours} and intertwining.
+The second uses $3[0]=2$, $3[1]=3$ and $3[2]=4$.
+Finally $v(N_i)=M_i[0]=2$, and the remaining two outputs use
+$j[0]=1$ and $j[1]=2$.
+
+For any row $X$ fixing 0 and 1 with $X[b]<s$, let $F=X\circ N_i$.
+Then $F[2]=X[a]$ and $F[\mu]\le F[a]=X[b]$ since $\mu\le a$.
+By \eqref{time:twice}, $\psi^2(X[a])\le X[b]$. Apply this first
+with $i=2$ and then with $i=3$. The shared endpoint $X[7[3]]$
+is below the cap whenever $X[7[4]]$ is, so
+\begin{equation}\label{time:four}
+ \psi^4(X[\mu])\le X[7[4]]\qquad\text{if }X[7[4]]<s.
+\end{equation}
+
+\subsection{Moving the estimate to row 15}
+
+\begin{proof}[Completion of the proof of \cref{time:bound}]
+Take $X=15*8$. Since $v(X)=15[3]\ge3$, it fixes 0 and 1.
+The reason for choosing the factor 8 is that $8[4]=\mu$ and
+$8[\mu]=7[4]$. These follow from $7[1]=4$, $7[2]=\mu$ and
+the successor identity. The same identity gives
+\[
+ 15[4]=14[2]\le\mu,\qquad
+ 15[16]=14[K]\ge K.
+\]
+Here we used $14[1]=4$ and $14[4]=16$.
+By \cref{app:grid,app:adjacent}, $7[4]\le 7[\mu]<K$.
+Thus the interval in \eqref{time:four} fits inside the required one,
+with endpoints
+\[
+\begin{aligned}
+ r&=15[8[4]]=X[15[4]]\le X[\mu],\\
+ X[7[4]]&\le X[15[16]]=15[8[16]]
+       \le 15[8[\mu]]=15[7[4]]\le R_{15}<s.
+\end{aligned}
+\]
+Monotonicity and \eqref{time:four} now give
+$\psi^4(r)\le\psi^4(X[\mu])\le R_{15}$.
+\end{proof}
+
+\begin{remark}
+There is even room for a less precise estimate based on tape space.
+Suppose that before the first halt each side of the head, counting
+the scanned cell on the right, is blank beyond its first $d$ cells.
+The $T$ live configurations must be distinct even up to translation,
+since repeating one would force an earlier halt by determinism.
+There are at most $16\cdot2^{2d}$ choices of state and tape contents.
+If $d\le(5W)^{5W}$, put $p=\psi^2(r)$. Then
+$T\le2^{4+2d}\le16^p\le p^p=\psi^3(r)$.
+The direct time bound needs just the first two powers.
+\end{remark}
+
+\clearpage
+% ------------------------------------------------------------------------
+\section{Checking the proof in Lean}\label[appendix]{app:lean}
+
+The accompanying formal proof starts with the same 32 instructions
+as the table on page one. In \code{Fib16/Main.lean}, the predicate
+$\mathsf{Third}(n,s)$ says that the three successive thresholds
+starting at $n$ exist and the last equals $s$. Write
+$\mathsf{First}(t)$ for the assertion that the machine starts in
+\st{A} on a blank tape, is still running at every time less than $t$,
+and has halted at time $t$. In this notation the statement of
+\code{Fib16.fromThird} is
+\[
+ \mathsf{Third}(17,s)\ \Longrightarrow\
+ \exists\,\ell,t,\quad
+ \mathsf{Third}(16,\ell)\ \land\ \mathsf{First}(t)\
+                \land\ \ell<t\ \land\ t<s.
+\]
+The theorem \code{Fib16.halts227683} takes the three period hypotheses
+separately. The corollary \code{Fib16.bb16} gives the Busy Beaver bound.
+
+\subsection*{Where to look in the source}
+
+The files below are in the \code{Fib16} source directory. Start with
+\code{Main.lean} to see how the parts fit together.
+\begin{center}
+\small
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+\toprule
+Part of the proof & Lean modules\\
+\midrule
+Program and first halt & \code{Machine}, \code{Semantics}, \code{Run}\\
+Sweeps and refills & \code{Copy}, \code{Pair}, \code{Packet}, \code{Pass}, \code{Refill}\\
+Stack and table calculation & \code{Seed}, \code{Fold}, \code{Rows}, \code{Projection}\\
+Period thresholds & \code{FinitePeriods}, \code{FiniteActions}, \code{Threshold}\\
+Position of the first success & \code{Grid}, \code{Adjacent}, \code{Cut}, \code{Short}, \code{Success}\\
+Upper bounds & \code{Upper}, \code{Time}, \code{Tables/Powers}\\
+\bottomrule
+\end{tabular*}
+\end{center}
+\noindent
+The formal proof uses only the library shipped with Lean.
+With the pinned toolchain, run the following commands in the project
+root to build the proof and replay it in a fresh kernel environment.
+\begin{quote}
+\code{lake build}\\
+\code{lake env leanchecker -{}-fresh -v Fib16}
+\end{quote}
+The optional command \code{lake env lean -{}-run Checks.lean}
+checks the examples in the README and regenerates the finite data.
+
+\subsection*{Acknowledgements}
+
+Beren's Rush16 supplied the two-bit stack and doubling strategy.
+The arguments about row actions, binary digits and growth draw on
+work by Beren and AstraMath. The finite tables and several row
+comparisons draw on hzyhhzy's \emph{Laver Table Results}.
+
+\pdfbookmark[1]{References}{references}
+\begin{thebibliography}{9}
+\markboth{Checking the proof in Lean}{}
+\small
+\bibitem{rush} Beren.
+\href{https://discord.com/channels/960643023006490684/1587253080695509295/1587356142751973417}{\emph{Rush16} transition table}.
+Busy Beaver Challenge, Discord.
+\bibitem{djech} Randall Dougherty and Thomas Jech.
+\emph{Finite left-distributive algebras and embedding algebras},
+\S\,3.
+\bibitem{dougherty} Randall Dougherty.
+\emph{Critical Points in an Algebra of Elementary Embeddings, II},
+Lemma 7.1.
+\end{thebibliography}
+
+\end{document}
